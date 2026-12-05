@@ -204,19 +204,43 @@ body {
 }
 
 /* Add code */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
 .section-label {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #ffffff;
-  margin-bottom: 0.45rem;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.input-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd6dc;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 23, 68, 0.25);
+  border: 1px solid rgba(255, 59, 92, 0.7);
+  border-radius: 999px;
+  padding: 2px 8px;
+  text-shadow: 0 0 10px rgba(255, 23, 68, 0.95);
+  box-shadow: 0 0 12px rgba(255, 23, 68, 0.35), inset 0 0 8px rgba(255, 23, 68, 0.25);
+  white-space: nowrap;
 }
 
 .add-row {
   display: flex;
   gap: 0.5rem;
+  align-items: center;
 }
 
 .code-input {
@@ -236,6 +260,7 @@ body {
 }
 .code-input::placeholder { color: rgba(255, 255, 255, 0.72); }
 .code-input:focus { border-color: #ff6b81; }
+.code-input.dup { border-color: #ff1744; }
 
 .btn-add {
   background: linear-gradient(135deg, #dc2626, #ff1744);
@@ -252,13 +277,25 @@ body {
 }
 .btn-add:hover { opacity: 0.85; }
 
-/* Code list */
+/* Code lists */
+.code-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.code-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
 .code-list {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  max-height: 62vh;
-  overflow-y: auto;
 }
 
 .code-item {
@@ -272,7 +309,7 @@ body {
   backdrop-filter: blur(6px);
 }
 
-.code-item.used { opacity: 0.78; }
+.code-item.used { opacity: 0.85; }
 
 .code-item-code {
   font-family: 'Space Mono', monospace;
@@ -291,6 +328,17 @@ body {
   color: #ffffff;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.code-item-meta.avail-pill {
+  color: #d1fae5;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  border-radius: 999px;
+  padding: 2px 8px;
+  text-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), inset 0 0 8px rgba(16, 185, 129, 0.25);
 }
 
 .code-item-meta.used-date {
@@ -319,9 +367,12 @@ body {
 
 .empty-list {
   text-align: center;
-  color: #ffffff;
-  font-size: 14px;
-  padding: 2.5rem 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  padding: 0.65rem 0.5rem;
+  background: rgba(45, 4, 12, 0.65);
+  border: 1px dashed rgba(255, 59, 92, 0.3);
+  border-radius: 9px;
 }
 
 /* Toast */
@@ -387,17 +438,27 @@ body {
   </div>
 
   <div>
-    <div class="section-label">Add Code</div>
+    <div class="section-head">
+      <span class="section-label">Add Code (8–9 letters)</span>
+      <span class="input-warn" id="dup-warning" hidden>⚠ Already listed</span>
+    </div>
     <div class="add-row">
       <input class="code-input" id="code-input" placeholder="e.g. 2JE93L2Y"
-        maxlength="32" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
       <button class="btn-add" id="btn-add">Add</button>
     </div>
   </div>
 
-  <div>
-    <div class="section-label">All Codes</div>
-    <div class="code-list" id="code-list"></div>
+  <div class="code-sections">
+    <div class="code-group">
+      <div class="section-label">AVAILABLE</div>
+      <div class="code-list" id="avail-list"></div>
+    </div>
+
+    <div class="code-group">
+      <div class="section-label">USED</div>
+      <div class="code-list" id="used-list"></div>
+    </div>
   </div>
 </div>
 
@@ -429,6 +490,22 @@ function fmt(ts) {
          d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 }
 
+function checkDuplicate() {
+  const inp = document.getElementById('code-input');
+  const warn = document.getElementById('dup-warning');
+  const val = inp.value.trim().toUpperCase();
+  if (!val) {
+    warn.hidden = true;
+    inp.classList.remove('dup');
+    return false;
+  }
+  const { codes } = load();
+  const exists = codes.some(c => c.code === val);
+  warn.hidden = !exists;
+  inp.classList.toggle('dup', exists);
+  return exists;
+}
+
 function renderMain() {
   const { codes } = load();
   const remaining = codes.filter(c => !c.used);
@@ -452,29 +529,46 @@ function renderMain() {
 
 function renderAdmin() {
   const { codes } = load();
-  const used = codes.filter(c => c.used).length;
-  const rem = codes.filter(c => !c.used).length;
-  document.getElementById('stat-remaining').textContent = rem;
-  document.getElementById('stat-used').textContent = used;
+  const availItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => !c.used);
+  const usedItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => c.used);
+
+  document.getElementById('stat-remaining').textContent = availItems.length;
+  document.getElementById('stat-used').textContent = usedItems.length;
   document.getElementById('stat-total').textContent = codes.length;
 
-  const list = document.getElementById('code-list');
-  if (!codes.length) {
-    list.innerHTML = '<div class="empty-list">No codes yet — add one above</div>';
-    return;
-  }
-  list.innerHTML = codes.map((c, i) => `
-    <div class="code-item${c.used ? ' used' : ''}">
-      <span class="code-item-code">${c.code}</span>
-      <span class="code-item-meta${c.used ? ' used-date' : ''}">${c.used ? fmt(c.usedAt) : 'Available'}</span>
-      <button class="btn-delete" data-i="${i}" title="Delete">×</button>
-    </div>`).join('');
+  const availList = document.getElementById('avail-list');
+  const usedList = document.getElementById('used-list');
 
-  list.querySelectorAll('.btn-delete').forEach(b => {
+  if (!availItems.length) {
+    availList.innerHTML = '<div class="empty-list">No available codes</div>';
+  } else {
+    availList.innerHTML = availItems.map(c => `
+      <div class="code-item">
+        <span class="code-item-code">${c.code}</span>
+        <span class="code-item-meta avail-pill">Available</span>
+        <button class="btn-delete" data-i="${c.idx}" title="Delete">×</button>
+      </div>`).join('');
+  }
+
+  if (!usedItems.length) {
+    usedList.innerHTML = '<div class="empty-list">No used codes yet</div>';
+  } else {
+    usedList.innerHTML = usedItems.map(c => `
+      <div class="code-item used">
+        <span class="code-item-code">${c.code}</span>
+        <span class="code-item-meta used-date">USED ${fmt(c.usedAt)}</span>
+        <button class="btn-delete" data-i="${c.idx}" title="Delete">×</button>
+      </div>`).join('');
+  }
+
+  document.querySelectorAll('#admin-view .btn-delete').forEach(b => {
     b.addEventListener('click', () => {
       const d = load();
       d.codes.splice(+b.dataset.i, 1);
-      save(d); renderAdmin(); renderMain();
+      save(d);
+      renderAdmin();
+      renderMain();
+      checkDuplicate();
     });
   });
 }
@@ -483,6 +577,7 @@ function showAdmin() {
   document.getElementById('main-view').hidden = true;
   document.getElementById('admin-view').hidden = false;
   renderAdmin();
+  checkDuplicate();
 }
 function showMain() {
   document.getElementById('main-view').hidden = false;
@@ -513,20 +608,40 @@ document.getElementById('btn-mark-used').addEventListener('click', () => {
 // Back
 document.getElementById('btn-back').addEventListener('click', showMain);
 
+// Enforce 8-9 character cap and live duplicate check
+const codeInputEl = document.getElementById('code-input');
+codeInputEl.addEventListener('input', () => {
+  let clean = codeInputEl.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length > 9) clean = clean.slice(0, 9);
+  codeInputEl.value = clean;
+  checkDuplicate();
+});
+
 // Add code
 function addCode() {
-  const inp = document.getElementById('code-input');
+  const inp = codeInputEl;
   const code = inp.value.trim().toUpperCase();
   if (!code) return;
+  if (code.length < 8 || code.length > 9) {
+    showToast('Must be 8–9 characters');
+    return;
+  }
   const d = load();
   if (d.codes.length >= 100) { showToast('Max 100 codes'); return; }
-  if (d.codes.find(c => c.code === code)) { showToast('Already exists'); return; }
+  if (d.codes.some(c => c.code === code)) {
+    checkDuplicate();
+    showToast('Already listed');
+    return;
+  }
   d.codes.push({ code, used: false, addedAt: Date.now(), usedAt: null });
-  save(d); inp.value = '';
-  renderAdmin(); renderMain();
+  save(d);
+  inp.value = '';
+  checkDuplicate();
+  renderAdmin();
+  renderMain();
 }
 document.getElementById('btn-add').addEventListener('click', addCode);
-document.getElementById('code-input').addEventListener('keydown', e => {
+codeInputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') addCode();
 });
 
