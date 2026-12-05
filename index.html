@@ -55,7 +55,7 @@ body {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  border: 6px solid #ff1744;
+  border: 3px solid #ff1744;
   background: rgba(255, 23, 68, 0.08);
   box-shadow: 0 0 14px rgba(255, 23, 68, 0.65), 0 2px 10px rgba(0, 0, 0, 0.55);
   overflow: hidden;
@@ -70,6 +70,13 @@ body {
   display: block;
   object-fit: cover;
   object-position: center;
+  animation: spin17x 3.5294s linear infinite;
+  will-change: transform;
+}
+
+@keyframes spin17x {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* ── Main view ── */
@@ -198,6 +205,28 @@ body {
 .btn-history:hover:not(:disabled) { border-color: #ff6b81; }
 .btn-history:active:not(:disabled) { opacity: 0.75; transform: scale(0.97); }
 .btn-history:disabled { opacity: 0.25; cursor: default; transform: none; }
+
+.btn-broken {
+  background: rgba(58, 5, 15, 0.88);
+  color: #ffd6dc;
+  border: 1px solid rgba(255, 59, 92, 0.75);
+  border-radius: 14px;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 34px;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s, border-color 0.15s, background 0.15s;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 14px rgba(255, 23, 68, 0.3), 0 2px 10px rgba(0, 0, 0, 0.45);
+  letter-spacing: 0.02em;
+}
+.btn-broken:hover:not(:disabled) {
+  border-color: #ff1744;
+  background: rgba(90, 6, 22, 0.92);
+}
+.btn-broken:active:not(:disabled) { opacity: 0.75; transform: scale(0.97); }
+.btn-broken:disabled { opacity: 0.25; cursor: default; transform: none; }
 
 /* ── Admin panel ── */
 .admin {
@@ -398,6 +427,9 @@ body {
   color: #ffffff;
   white-space: nowrap;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .code-item-meta.avail-pill {
@@ -420,6 +452,26 @@ body {
   padding: 2px 8px;
   text-shadow: 0 0 10px rgba(255, 23, 68, 0.95);
   box-shadow: 0 0 12px rgba(255, 23, 68, 0.35), inset 0 0 8px rgba(255, 23, 68, 0.25);
+}
+
+.broken-oval {
+  display: inline-block;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  background: #dc2626;
+  border: 1px solid #ff5977;
+  border-radius: 999px;
+  padding: 2px 9px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 12px rgba(255, 23, 68, 0.65);
+}
+
+.broken-ts {
+  color: #ffd6dc;
+  font-weight: 500;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .btn-delete {
@@ -493,6 +545,7 @@ body {
       <button class="btn-history" id="btn-undo" disabled>↺ Undo</button>
       <button class="btn-history" id="btn-redo" disabled>Redo ↻</button>
     </div>
+    <button class="btn-broken" id="btn-broken" disabled>BROKEN</button>
   </div>
 </div>
 
@@ -540,6 +593,11 @@ body {
       <div class="section-label" id="used-heading">USED : 0</div>
       <div class="code-list" id="used-list"></div>
     </div>
+
+    <div class="code-group">
+      <div class="section-label" id="broken-heading">BROKEN : 0</div>
+      <div class="code-list" id="broken-list"></div>
+    </div>
   </div>
 </div>
 
@@ -573,6 +631,10 @@ function fmt(ts) {
          d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 }
 
+function isAvailable(c) {
+  return !c.used && !c.broken;
+}
+
 function checkDuplicate() {
   const inp = document.getElementById('code-input');
   const warn = document.getElementById('dup-warning');
@@ -591,38 +653,46 @@ function checkDuplicate() {
 
 function updateHistoryButtons() {
   const { codes } = load();
-  const hasUndo = undoStack.some(code => codes.some(c => c.code === code && c.used));
-  const hasRedo = redoStack.some(code => codes.some(c => c.code === code && !c.used));
+  const hasUndo = undoStack.some(entry =>
+    codes.some(c => c.code === entry.code && !isAvailable(c))
+  );
+  const hasRedo = redoStack.some(entry =>
+    codes.some(c => c.code === entry.code && isAvailable(c))
+  );
   document.getElementById('btn-undo').disabled = !hasUndo;
   document.getElementById('btn-redo').disabled = !hasRedo;
 }
 
 function renderMain() {
   const { codes } = load();
-  const remaining = codes.filter(c => !c.used);
+  const remaining = codes.filter(isAvailable);
   const current = remaining[0] || null;
   const display = document.getElementById('code-display');
   const counter = document.getElementById('code-counter');
-  const btn = document.getElementById('btn-mark-used');
+  const btnUsed = document.getElementById('btn-mark-used');
+  const btnBroken = document.getElementById('btn-broken');
 
   if (current) {
     display.textContent = current.code;
     display.classList.remove('empty');
     counter.textContent = remaining.length + (remaining.length === 1 ? ' code' : ' codes') + ' remaining';
-    btn.disabled = false;
+    btnUsed.disabled = false;
+    btnBroken.disabled = false;
   } else {
     display.textContent = 'No codes left';
     display.classList.add('empty');
     counter.textContent = '';
-    btn.disabled = true;
+    btnUsed.disabled = true;
+    btnBroken.disabled = true;
   }
   updateHistoryButtons();
 }
 
 function renderAdmin() {
   const { codes } = load();
-  const availItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => !c.used);
+  const availItems = codes.map((c, idx) => ({ ...c, idx })).filter(isAvailable);
   const usedItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => c.used);
+  const brokenItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => c.broken);
 
   document.getElementById('stat-remaining').textContent = availItems.length;
   document.getElementById('stat-used').textContent = usedItems.length;
@@ -630,9 +700,11 @@ function renderAdmin() {
 
   document.getElementById('avail-heading').textContent = `AVAILABLE : ${availItems.length}`;
   document.getElementById('used-heading').textContent = `USED : ${usedItems.length}`;
+  document.getElementById('broken-heading').textContent = `BROKEN : ${brokenItems.length}`;
 
   const availList = document.getElementById('avail-list');
   const usedList = document.getElementById('used-list');
+  const brokenList = document.getElementById('broken-list');
 
   if (!availItems.length) {
     availList.innerHTML = '<div class="empty-list">No available codes</div>';
@@ -656,13 +728,24 @@ function renderAdmin() {
       </div>`).join('');
   }
 
+  if (!brokenItems.length) {
+    brokenList.innerHTML = '<div class="empty-list">No broken codes</div>';
+  } else {
+    brokenList.innerHTML = brokenItems.map(c => `
+      <div class="code-item used">
+        <span class="code-item-code">${c.code}</span>
+        <span class="code-item-meta"><span class="broken-oval">BROKEN</span><span class="broken-ts">${fmt(c.brokenAt)}</span></span>
+        <button class="btn-delete" data-i="${c.idx}" title="Delete">×</button>
+      </div>`).join('');
+  }
+
   document.querySelectorAll('#admin-view .btn-delete').forEach(b => {
     b.addEventListener('click', () => {
       const d = load();
       const removed = d.codes.splice(+b.dataset.i, 1)[0];
       if (removed) {
-        undoStack = undoStack.filter(code => code !== removed.code);
-        redoStack = redoStack.filter(code => code !== removed.code);
+        undoStack = undoStack.filter(entry => entry.code !== removed.code);
+        redoStack = redoStack.filter(entry => entry.code !== removed.code);
       }
       save(d);
       renderAdmin();
@@ -695,30 +778,51 @@ document.getElementById('header-tap').addEventListener('click', () => {
 // Mark as used
 document.getElementById('btn-mark-used').addEventListener('click', () => {
   const d = load();
-  const idx = d.codes.findIndex(c => !c.used);
+  const idx = d.codes.findIndex(isAvailable);
   if (idx === -1) return;
   const target = d.codes[idx];
   target.used = true;
   target.usedAt = Date.now();
-  undoStack.push(target.code);
+  target.broken = false;
+  target.brokenAt = null;
+  undoStack.push({ code: target.code, action: 'used' });
   redoStack = [];
   save(d);
   showToast('NEXT-->');
   renderMain();
 });
 
-// Undo: pull back last marked code to the front of the queue
+// Mark as broken
+document.getElementById('btn-broken').addEventListener('click', () => {
+  const d = load();
+  const idx = d.codes.findIndex(isAvailable);
+  if (idx === -1) return;
+  const target = d.codes[idx];
+  target.broken = true;
+  target.brokenAt = Date.now();
+  target.used = false;
+  target.usedAt = null;
+  undoStack.push({ code: target.code, action: 'broken' });
+  redoStack = [];
+  save(d);
+  showToast('BROKEN');
+  renderMain();
+});
+
+// Undo: pull back last marked/broken code to the front of the queue
 document.getElementById('btn-undo').addEventListener('click', () => {
   const d = load();
   while (undoStack.length) {
-    const code = undoStack.pop();
-    const idx = d.codes.findIndex(c => c.code === code && c.used);
+    const entry = undoStack.pop();
+    const idx = d.codes.findIndex(c => c.code === entry.code && !isAvailable(c));
     if (idx !== -1) {
       const [item] = d.codes.splice(idx, 1);
       item.used = false;
       item.usedAt = null;
+      item.broken = false;
+      item.brokenAt = null;
       d.codes.unshift(item);
-      redoStack.push(item.code);
+      redoStack.push(entry);
       save(d);
       showToast('UNDONE');
       renderMain();
@@ -728,16 +832,26 @@ document.getElementById('btn-undo').addEventListener('click', () => {
   updateHistoryButtons();
 });
 
-// Redo: re-mark the undone code as used and move back to next
+// Redo: re-apply the undone used/broken state and move back to next
 document.getElementById('btn-redo').addEventListener('click', () => {
   const d = load();
   while (redoStack.length) {
-    const code = redoStack.pop();
-    const idx = d.codes.findIndex(c => c.code === code && !c.used);
+    const entry = redoStack.pop();
+    const idx = d.codes.findIndex(c => c.code === entry.code && isAvailable(c));
     if (idx !== -1) {
-      d.codes[idx].used = true;
-      d.codes[idx].usedAt = Date.now();
-      undoStack.push(d.codes[idx].code);
+      const item = d.codes[idx];
+      if (entry.action === 'broken') {
+        item.broken = true;
+        item.brokenAt = Date.now();
+        item.used = false;
+        item.usedAt = null;
+      } else {
+        item.used = true;
+        item.usedAt = Date.now();
+        item.broken = false;
+        item.brokenAt = null;
+      }
+      undoStack.push(entry);
       save(d);
       showToast('REDONE');
       renderMain();
@@ -775,7 +889,7 @@ function addCode() {
     showToast('Already listed');
     return;
   }
-  d.codes.push({ code, used: false, addedAt: Date.now(), usedAt: null });
+  d.codes.push({ code, used: false, addedAt: Date.now(), usedAt: null, broken: false, brokenAt: null });
   save(d);
   inp.value = '';
   checkDuplicate();
