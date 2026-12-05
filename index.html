@@ -20,7 +20,7 @@
 
 body {
   background-color: var(--bg);
-  background-image: url('https://files.catbox.moe/0d4zs1.jpeg');
+  background-image: url('https://files.catbox.moe/osx30o.jpg');
   background-position: center center;
   background-repeat: no-repeat;
   background-size: cover;
@@ -38,6 +38,16 @@ body {
   position: relative;
 }
 
+#dim-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  will-change: opacity;
+}
+
 /* ── Main view ── */
 .main {
   width: 100%;
@@ -48,7 +58,7 @@ body {
   gap: 2.25rem;
   text-align: center;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .header {
@@ -140,7 +150,7 @@ body {
   flex-direction: column;
   gap: 1.1rem;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .admin-header {
@@ -403,6 +413,8 @@ body {
 [hidden] { display: none !important; }
 </style>
 
+<div id="dim-overlay"></div>
+
 <!-- Main view: customer-facing -->
 <div id="main-view" class="main">
   <div class="header" id="header-tap">
@@ -652,6 +664,30 @@ codeInputEl.addEventListener('keydown', e => {
 });
 
 renderMain();
+
+// ── Invisible brightness gesture (main screen only) ──
+const dimOverlay = document.getElementById('dim-overlay');
+let dimOpacity = 0;
+let dragStartY = null;
+let dragBaseDim = 0;
+
+document.addEventListener('touchstart', e => {
+  if (document.getElementById('main-view').hidden) return;
+  dragStartY = e.touches[0].clientY;
+  dragBaseDim = dimOpacity;
+}, { passive: true });
+
+document.addEventListener('touchmove', e => {
+  if (document.getElementById('main-view').hidden) return;
+  if (dragStartY === null) return;
+  e.preventDefault();
+  const dy = e.touches[0].clientY - dragStartY;
+  const delta = dy / window.innerHeight * 0.95;
+  dimOpacity = Math.max(0, Math.min(0.95, dragBaseDim + delta));
+  dimOverlay.style.opacity = dimOpacity;
+}, { passive: false });
+
+document.addEventListener('touchend', () => { dragStartY = null; });
 </script>
 
 </body></html>
