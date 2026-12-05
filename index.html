@@ -451,12 +451,12 @@ body {
 
   <div class="code-sections">
     <div class="code-group">
-      <div class="section-label">AVAILABLE</div>
+      <div class="section-label" id="avail-heading">AVAILABLE : 0</div>
       <div class="code-list" id="avail-list"></div>
     </div>
 
     <div class="code-group">
-      <div class="section-label">USED</div>
+      <div class="section-label" id="used-heading">USED : 0</div>
       <div class="code-list" id="used-list"></div>
     </div>
   </div>
@@ -535,6 +535,9 @@ function renderAdmin() {
   document.getElementById('stat-remaining').textContent = availItems.length;
   document.getElementById('stat-used').textContent = usedItems.length;
   document.getElementById('stat-total').textContent = codes.length;
+
+  document.getElementById('avail-heading').textContent = `AVAILABLE : ${availItems.length}`;
+  document.getElementById('used-heading').textContent = `USED : ${usedItems.length}`;
 
   const availList = document.getElementById('avail-list');
   const usedList = document.getElementById('used-list');
