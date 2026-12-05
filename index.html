@@ -125,6 +125,14 @@ body {
 }
 
 /* ── Buttons ── */
+.main-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
 .btn-used {
   background: linear-gradient(135deg, #dc2626, #ff1744);
   color: #fff;
@@ -141,6 +149,31 @@ body {
 }
 .btn-used:active { opacity: 0.75; transform: scale(0.97); }
 .btn-used:disabled { opacity: 0.25; cursor: default; transform: none; }
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.btn-history {
+  background: var(--surface);
+  color: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 20px;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s, border-color 0.15s;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.btn-history:hover:not(:disabled) { border-color: #ff6b81; }
+.btn-history:active:not(:disabled) { opacity: 0.75; transform: scale(0.97); }
+.btn-history:disabled { opacity: 0.25; cursor: default; transform: none; }
 
 /* ── Admin panel ── */
 .admin {
@@ -427,7 +460,13 @@ body {
     <div class="code-counter" id="code-counter"></div>
   </div>
 
-  <button class="btn-used" id="btn-mark-used" disabled>Mark as Used</button>
+  <div class="main-actions">
+    <button class="btn-used" id="btn-mark-used" disabled>Mark as Used</button>
+    <div class="history-row">
+      <button class="btn-history" id="btn-undo" disabled>↺ Undo</button>
+      <button class="btn-history" id="btn-redo" disabled>Redo ↻</button>
+    </div>
+  </div>
 </div>
 
 <!-- Admin view: hidden, tap header 5× to open -->
@@ -482,6 +521,8 @@ body {
 <script>
 const KEY = 'fn_vouchers_v1';
 let tapCount = 0, tapTimer = null;
+let undoStack = [];
+let redoStack = [];
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || { codes: [] }; }
@@ -521,6 +562,14 @@ function checkDuplicate() {
   return exists;
 }
 
+function updateHistoryButtons() {
+  const { codes } = load();
+  const hasUndo = undoStack.some(code => codes.some(c => c.code === code && c.used));
+  const hasRedo = redoStack.some(code => codes.some(c => c.code === code && !c.used));
+  document.getElementById('btn-undo').disabled = !hasUndo;
+  document.getElementById('btn-redo').disabled = !hasRedo;
+}
+
 function renderMain() {
   const { codes } = load();
   const remaining = codes.filter(c => !c.used);
@@ -540,6 +589,7 @@ function renderMain() {
     counter.textContent = '';
     btn.disabled = true;
   }
+  updateHistoryButtons();
 }
 
 function renderAdmin() {
@@ -582,7 +632,11 @@ function renderAdmin() {
   document.querySelectorAll('#admin-view .btn-delete').forEach(b => {
     b.addEventListener('click', () => {
       const d = load();
-      d.codes.splice(+b.dataset.i, 1);
+      const removed = d.codes.splice(+b.dataset.i, 1)[0];
+      if (removed) {
+        undoStack = undoStack.filter(code => code !== removed.code);
+        redoStack = redoStack.filter(code => code !== removed.code);
+      }
       save(d);
       renderAdmin();
       renderMain();
@@ -616,11 +670,54 @@ document.getElementById('btn-mark-used').addEventListener('click', () => {
   const d = load();
   const idx = d.codes.findIndex(c => !c.used);
   if (idx === -1) return;
-  d.codes[idx].used = true;
-  d.codes[idx].usedAt = Date.now();
+  const target = d.codes[idx];
+  target.used = true;
+  target.usedAt = Date.now();
+  undoStack.push(target.code);
+  redoStack = [];
   save(d);
   showToast('NEXT-->');
   renderMain();
+});
+
+// Undo: pull back last marked code to the front of the queue
+document.getElementById('btn-undo').addEventListener('click', () => {
+  const d = load();
+  while (undoStack.length) {
+    const code = undoStack.pop();
+    const idx = d.codes.findIndex(c => c.code === code && c.used);
+    if (idx !== -1) {
+      const [item] = d.codes.splice(idx, 1);
+      item.used = false;
+      item.usedAt = null;
+      d.codes.unshift(item);
+      redoStack.push(item.code);
+      save(d);
+      showToast('UNDONE');
+      renderMain();
+      return;
+    }
+  }
+  updateHistoryButtons();
+});
+
+// Redo: re-mark the undone code as used and move back to next
+document.getElementById('btn-redo').addEventListener('click', () => {
+  const d = load();
+  while (redoStack.length) {
+    const code = redoStack.pop();
+    const idx = d.codes.findIndex(c => c.code === code && !c.used);
+    if (idx !== -1) {
+      d.codes[idx].used = true;
+      d.codes[idx].usedAt = Date.now();
+      undoStack.push(d.codes[idx].code);
+      save(d);
+      showToast('REDONE');
+      renderMain();
+      return;
+    }
+  }
+  updateHistoryButtons();
 });
 
 // Back
