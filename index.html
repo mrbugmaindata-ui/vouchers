@@ -5,23 +5,25 @@
 <style>
 /* Layout: full-screen centered, single-code display — dark-first, single theme */
 :root {
-  --bg: #000000;
+  --bg: #1a0030;
   --fg: #ffffff;
-  --dim: rgba(255,255,255,0.28);
-  --muted: rgba(255,255,255,0.07);
-  --accent: #ff3b30;
-  --surface: #0d0d0d;
-  --border: rgba(255,255,255,0.09);
+  --dim: rgba(255,255,255,0.6);
+  --muted: rgba(168,85,247,0.18);
+  --accent: #a855f7;
+  --accent-bright: #d946ef;
+  --surface: rgba(45, 0, 87, 0.85);
+  --border: rgba(168,85,247,0.35);
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  background: var(--bg);
+  background: var(--bg) url('https://litter.catbox.moe/o4pcum56bviw9yh7.jpeg') no-repeat center center fixed;
+  background-size: cover;
   color: var(--fg);
   font-family: 'Inter', sans-serif;
-  min-height: 100%;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -29,6 +31,16 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 3rem;
+  position: relative;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 0, 28, 0.55);
+  z-index: 0;
+  pointer-events: none;
 }
 
 /* ── Main view ── */
@@ -40,6 +52,8 @@ body {
   align-items: center;
   gap: 3rem;
   text-align: center;
+  position: relative;
+  z-index: 1;
 }
 
 .header {
@@ -57,13 +71,13 @@ body {
   font-weight: 600;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--dim);
+  color: #d946ef;
 }
 
 .header-title {
   font-size: 18px;
   font-weight: 500;
-  color: rgba(255,255,255,0.6);
+  color: rgba(255,255,255,0.9);
   letter-spacing: -0.01em;
 }
 
@@ -84,6 +98,7 @@ body {
   letter-spacing: 0.1em;
   line-height: 1;
   word-break: break-all;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
 }
 
 .code-display.empty {
@@ -102,7 +117,7 @@ body {
 
 /* ── Buttons ── */
 .btn-used {
-  background: var(--accent);
+  background: linear-gradient(135deg, #a855f7, #d946ef);
   color: #fff;
   border: none;
   border-radius: 14px;
@@ -113,6 +128,7 @@ body {
   cursor: pointer;
   transition: opacity 0.15s, transform 0.1s;
   letter-spacing: -0.01em;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
 }
 .btn-used:active { opacity: 0.75; transform: scale(0.97); }
 .btn-used:disabled { opacity: 0.2; cursor: default; transform: none; }
@@ -124,6 +140,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
+  position: relative;
+  z-index: 1;
 }
 
 .admin-header {
@@ -141,7 +159,7 @@ body {
 }
 
 .btn-back {
-  background: none;
+  background: rgba(0, 0, 0, 0.4);
   border: 1px solid var(--border);
   color: var(--dim);
   border-radius: 8px;
@@ -167,13 +185,14 @@ body {
   border-radius: 12px;
   padding: 14px 10px;
   text-align: center;
+  backdrop-filter: blur(6px);
 }
 
 .stat-num {
   font-family: 'Space Mono', monospace;
   font-size: 26px;
   font-weight: 700;
-  color: var(--fg);
+  color: #d946ef;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -214,14 +233,15 @@ body {
   transition: border-color 0.15s;
   letter-spacing: 0.06em;
   min-width: 0;
+  backdrop-filter: blur(6px);
 }
 .code-input::placeholder { color: var(--dim); }
 .code-input:focus { border-color: rgba(255,255,255,0.28); }
 
 .btn-add {
-  background: var(--muted);
-  border: 1px solid var(--border);
-  color: var(--fg);
+  background: linear-gradient(135deg, #a855f7, #d946ef);
+  border: none;
+  color: #fff;
   border-radius: 10px;
   font-family: 'Inter', sans-serif;
   font-size: 14px;
@@ -229,9 +249,9 @@ body {
   padding: 12px 20px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s;
+  transition: opacity 0.15s;
 }
-.btn-add:hover { background: rgba(255,255,255,0.11); }
+.btn-add:hover { opacity: 0.85; }
 
 /* Code list */
 .code-list {
@@ -250,6 +270,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 11px 14px;
+  backdrop-filter: blur(6px);
 }
 
 .code-item.used { opacity: 0.35; }
@@ -474,7 +495,7 @@ document.getElementById('btn-mark-used').addEventListener('click', () => {
   d.codes[idx].used = true;
   d.codes[idx].usedAt = Date.now();
   save(d);
-  showToast('Marked as used');
+  showToast('NEXT-->');
   renderMain();
 });
 
