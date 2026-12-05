@@ -59,9 +59,13 @@ body {
   background: rgba(255, 23, 68, 0.08);
   box-shadow: 0 0 14px rgba(255, 23, 68, 0.65), 0 2px 10px rgba(0, 0, 0, 0.55);
   overflow: hidden;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   z-index: 3;
+  transition: transform 0.12s;
+  -webkit-tap-highlight-color: transparent;
 }
+.corner-ring:active { transform: scale(0.92); }
 
 .corner-ring img {
   width: 100%;
@@ -72,6 +76,7 @@ body {
   object-position: center;
   animation: spin17x 3.5294s linear infinite;
   will-change: transform;
+  pointer-events: none;
 }
 
 @keyframes spin17x {
@@ -320,6 +325,12 @@ body {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
 }
 
+.gold-amount {
+  color: #ffd700;
+  font-weight: 700;
+  text-shadow: 0 0 10px rgba(255, 215, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
 .input-warn {
   display: inline-flex;
   align-items: center;
@@ -523,7 +534,7 @@ body {
 </style>
 
 <div id="dim-overlay"></div>
-<div class="corner-ring" aria-hidden="true">
+<div class="corner-ring" id="admin-trigger" title="Admin">
   <img id="corner-ring-img" src="https://files.catbox.moe/scz73s.png" alt="">
 </div>
 
@@ -549,7 +560,7 @@ body {
   </div>
 </div>
 
-<!-- Admin view: hidden, tap header 5× to open -->
+<!-- Admin view: open via corner icon -->
 <div id="admin-view" class="admin" hidden>
   <div class="admin-header">
     <span class="admin-title">Admin</span>
@@ -585,12 +596,12 @@ body {
 
   <div class="code-sections">
     <div class="code-group">
-      <div class="section-label" id="avail-heading">AVAILABLE : 0</div>
+      <div class="section-label" id="avail-heading">AVAILABLE : 0 | <span class="gold-amount">₱0</span></div>
       <div class="code-list" id="avail-list"></div>
     </div>
 
     <div class="code-group">
-      <div class="section-label" id="used-heading">USED : 0</div>
+      <div class="section-label" id="used-heading">USED : 0 | <span class="gold-amount">₱0</span></div>
       <div class="code-list" id="used-list"></div>
     </div>
 
@@ -605,7 +616,7 @@ body {
 
 <script>
 const KEY = 'fn_vouchers_v1';
-let tapCount = 0, tapTimer = null;
+const CODE_PRICE = 10;
 let undoStack = [];
 let redoStack = [];
 
@@ -663,6 +674,13 @@ function updateHistoryButtons() {
   document.getElementById('btn-redo').disabled = !hasRedo;
 }
 
+function refreshViews() {
+  renderMain();
+  if (!document.getElementById('admin-view').hidden) {
+    renderAdmin();
+  }
+}
+
 function renderMain() {
   const { codes } = load();
   const remaining = codes.filter(isAvailable);
@@ -691,15 +709,26 @@ function renderMain() {
 function renderAdmin() {
   const { codes } = load();
   const availItems = codes.map((c, idx) => ({ ...c, idx })).filter(isAvailable);
-  const usedItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => c.used);
-  const brokenItems = codes.map((c, idx) => ({ ...c, idx })).filter(c => c.broken);
+  const usedItems = codes
+    .map((c, idx) => ({ ...c, idx }))
+    .filter(c => c.used)
+    .sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0));
+  const brokenItems = codes
+    .map((c, idx) => ({ ...c, idx }))
+    .filter(c => c.broken)
+    .sort((a, b) => (b.brokenAt || 0) - (a.brokenAt || 0));
 
   document.getElementById('stat-remaining').textContent = availItems.length;
   document.getElementById('stat-used').textContent = usedItems.length;
   document.getElementById('stat-total').textContent = codes.length;
 
-  document.getElementById('avail-heading').textContent = `AVAILABLE : ${availItems.length}`;
-  document.getElementById('used-heading').textContent = `USED : ${usedItems.length}`;
+  const availTotalPhp = (availItems.length * CODE_PRICE).toLocaleString();
+  const usedTotalPhp = (usedItems.length * CODE_PRICE).toLocaleString();
+
+  document.getElementById('avail-heading').innerHTML =
+    `AVAILABLE : ${availItems.length} | <span class="gold-amount">₱${availTotalPhp}</span>`;
+  document.getElementById('used-heading').innerHTML =
+    `USED : ${usedItems.length} | <span class="gold-amount">₱${usedTotalPhp}</span>`;
   document.getElementById('broken-heading').textContent = `BROKEN : ${brokenItems.length}`;
 
   const availList = document.getElementById('avail-list');
@@ -748,8 +777,7 @@ function renderAdmin() {
         redoStack = redoStack.filter(entry => entry.code !== removed.code);
       }
       save(d);
-      renderAdmin();
-      renderMain();
+      refreshViews();
       checkDuplicate();
     });
   });
@@ -767,12 +795,11 @@ function showMain() {
   renderMain();
 }
 
-// Tap header 5× to open admin
-document.getElementById('header-tap').addEventListener('click', () => {
-  clearTimeout(tapTimer);
-  tapCount++;
-  if (tapCount >= 5) { tapCount = 0; showAdmin(); return; }
-  tapTimer = setTimeout(() => tapCount = 0, 1500);
+// Tap spinning corner icon to open admin
+document.getElementById('admin-trigger').addEventListener('click', () => {
+  if (document.getElementById('admin-view').hidden) {
+    showAdmin();
+  }
 });
 
 // Mark as used
@@ -789,7 +816,7 @@ document.getElementById('btn-mark-used').addEventListener('click', () => {
   redoStack = [];
   save(d);
   showToast('NEXT-->');
-  renderMain();
+  refreshViews();
 });
 
 // Mark as broken
@@ -806,7 +833,7 @@ document.getElementById('btn-broken').addEventListener('click', () => {
   redoStack = [];
   save(d);
   showToast('BROKEN');
-  renderMain();
+  refreshViews();
 });
 
 // Undo: pull back last marked/broken code to the front of the queue
@@ -825,7 +852,7 @@ document.getElementById('btn-undo').addEventListener('click', () => {
       redoStack.push(entry);
       save(d);
       showToast('UNDONE');
-      renderMain();
+      refreshViews();
       return;
     }
   }
@@ -854,7 +881,7 @@ document.getElementById('btn-redo').addEventListener('click', () => {
       undoStack.push(entry);
       save(d);
       showToast('REDONE');
-      renderMain();
+      refreshViews();
       return;
     }
   }
@@ -893,8 +920,7 @@ function addCode() {
   save(d);
   inp.value = '';
   checkDuplicate();
-  renderAdmin();
-  renderMain();
+  refreshViews();
 }
 document.getElementById('btn-add').addEventListener('click', addCode);
 codeInputEl.addEventListener('keydown', e => {
@@ -911,6 +937,7 @@ let dragBaseDim = 0;
 
 document.addEventListener('touchstart', e => {
   if (document.getElementById('main-view').hidden) return;
+  if (e.target.closest('#admin-trigger')) return;
   dragStartY = e.touches[0].clientY;
   dragBaseDim = dimOpacity;
 }, { passive: true });
