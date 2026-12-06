@@ -739,8 +739,8 @@ body {
     <div class="add-row">
       <input class="code-input" id="code-input" placeholder="e.g. 2JE93L2Y"
         maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      <input type="file" id="ocr-file-input" accept="image/*" hidden>
-      <button class="btn-upload-img" id="btn-upload-img" type="button" title="Scan screenshot" aria-label="Scan screenshot">
+      <input type="file" id="ocr-file-input" accept="image/*" multiple hidden>
+      <button class="btn-upload-img" id="btn-upload-img" type="button" title="Scan screenshots" aria-label="Scan screenshots">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 16V4"></path>
           <path d="m7 9 5-5 5 5"></path>
@@ -781,7 +781,7 @@ body {
       <button class="btn-back" id="btn-review-back" type="button">← Back</button>
     </div>
 
-    <div class="ocr-status" id="ocr-status">Reading screenshot...</div>
+    <div class="ocr-status" id="ocr-status">Reading screenshots...</div>
 
     <div class="three-col-grid" id="review-grid"></div>
 
@@ -1116,7 +1116,7 @@ codeInputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') addCode();
 });
 
-// ── OCR Screenshot Reader & PLEASE REVIEW Popup ──
+// ── Multi-Image OCR Reader & PLEASE REVIEW Popup ──
 const reviewBackdrop = document.getElementById('review-modal-backdrop');
 const reviewGrid = document.getElementById('review-grid');
 const ocrStatusEl = document.getElementById('ocr-status');
@@ -1160,25 +1160,22 @@ function closeReviewModal() {
 }
 
 function normalizeVoucherToken(raw) {
-  let s = String(raw || '')
+  return String(raw || '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .replace(/O/g, '0')
     .replace(/I/g, '1');
-  return s;
 }
 
 function extractEightCharCodes(ocrText) {
   const found = [];
-  const seen = new Set();
   const lines = String(ocrText || '').split(/\r?\n/);
 
   for (const line of lines) {
     const tokens = line.trim().split(/[^A-Za-z0-9]+/);
     for (const tok of tokens) {
       const clean = normalizeVoucherToken(tok);
-      if (clean.length === 8 && /[A-Z]/.test(clean) && /[0-9]/.test(clean) && !seen.has(clean)) {
-        seen.add(clean);
+      if (clean.length === 8 && /[A-Z]/.test(clean) && /[0-9]/.test(clean) && !found.includes(clean)) {
         found.push(clean);
       }
     }
@@ -1192,7 +1189,6 @@ async function cropVoucherColumn(file) {
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      // Crop the right voucher-code column where LPB Piso WiFi lists codes
       const sx = Math.floor(img.width * 0.42);
       const sy = Math.floor(img.height * 0.16);
       const sw = Math.max(1, Math.floor(img.width * 0.56));
@@ -1221,36 +1217,48 @@ document.getElementById('btn-upload-img').addEventListener('click', () => {
 });
 
 ocrFileInput.addEventListener('change', async () => {
-  const file = ocrFileInput.files && ocrFileInput.files[0];
-  if (!file) return;
+  const files = Array.from(ocrFileInput.files || []);
+  if (!files.length) return;
 
   reviewCodes = [];
-  openReviewModal('Preparing screenshot & reading 8-character codes...');
+  openReviewModal(`Reading ${files.length} screenshot${files.length === 1 ? '' : 's'}...`);
   btnMainUpload.disabled = true;
 
-  try {
-    if (!window.Tesseract) {
-      throw new Error('OCR engine not loaded');
-    }
-    const croppedUrl = await cropVoucherColumn(file);
-    const result = await window.Tesseract.recognize(croppedUrl, 'eng', {
-      logger: m => {
-        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-          const pct = Math.round(m.progress * 100);
-          ocrStatusEl.textContent = `Reading official voucher list... ${pct}%`;
+  if (!window.Tesseract) {
+    ocrStatusEl.textContent = 'OCR engine not loaded. Type missing 8-character codes below and tap UPLOAD.';
+    renderReviewGrid();
+    return;
+  }
+
+  for (let i = 0; i < files.length; i++) {
+    const imgNum = i + 1;
+    ocrStatusEl.textContent = `Scanning image ${imgNum}/${files.length}...`;
+    try {
+      const croppedUrl = await cropVoucherColumn(files[i]);
+      const result = await window.Tesseract.recognize(croppedUrl, 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+            const pct = Math.round(m.progress * 100);
+            ocrStatusEl.textContent = `Scanning image ${imgNum}/${files.length} (${pct}%)...`;
+          }
+        }
+      });
+      const batchCodes = extractEightCharCodes(result && result.data ? result.data.text : '');
+      for (const code of batchCodes) {
+        if (!reviewCodes.includes(code)) {
+          reviewCodes.push(code);
         }
       }
-    });
-
-    reviewCodes = extractEightCharCodes(result && result.data ? result.data.text : '');
-    ocrStatusEl.textContent = reviewCodes.length
-      ? 'Screenshot scanned. Review codes or add any missed code below, then tap UPLOAD.'
-      : 'No 8-character codes detected clearly. Type any missing codes below and tap UPLOAD.';
-    renderReviewGrid();
-  } catch (err) {
-    ocrStatusEl.textContent = 'Could not auto-read image. Type missing 8-character codes below and tap UPLOAD.';
-    renderReviewGrid();
+      renderReviewGrid();
+    } catch {
+      ocrStatusEl.textContent = `Image ${imgNum}/${files.length} had a read issue; continuing...`;
+    }
   }
+
+  ocrStatusEl.textContent = reviewCodes.length
+    ? `Scanned ${files.length} image${files.length === 1 ? '' : 's'}. Review codes, add any missed code below, then tap UPLOAD.`
+    : `Scanned ${files.length} image${files.length === 1 ? '' : 's'}—no 8-char codes detected clearly. Type missing codes below and tap UPLOAD.`;
+  renderReviewGrid();
 });
 
 missingCodeInput.addEventListener('input', () => {
