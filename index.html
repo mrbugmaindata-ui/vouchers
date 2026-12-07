@@ -49,6 +49,31 @@ body {
   will-change: opacity;
 }
 
+/* Stationary toggle right above the bottom-right corner ring */
+.dark-above-ring {
+  position: fixed;
+  right: max(24px, calc(env(safe-area-inset-right, 0px) + 18px));
+  bottom: max(78px, calc(env(safe-area-inset-bottom, 0px) + 72px));
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 2px solid #ffffff;
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  -webkit-tap-highlight-color: transparent;
+}
+.dark-above-ring:active { transform: scale(0.92); }
+
 .corner-ring {
   position: fixed;
   right: max(20px, calc(env(safe-area-inset-right, 0px) + 14px));
@@ -139,9 +164,11 @@ body {
   font-size: clamp(30px, 9vw, 52px);
   font-weight: 700;
   color: #ffffff;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  word-break: break-all;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  word-break: keep-all;
+  white-space: nowrap;
+  font-stretch: 100%;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 23, 68, 0.45);
 }
 
@@ -149,7 +176,8 @@ body {
   font-size: clamp(18px, 5vw, 26px);
   color: #ffffff;
   font-weight: 400;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  white-space: normal;
 }
 
 .code-counter {
@@ -160,6 +188,89 @@ body {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
 }
+
+/* ── Pure Darkness Landscape Overlay (Main Panel Only) ── */
+.dark-stage {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dark-code-rotator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(90deg);
+  transition: transform 0.2s ease;
+  padding: 16px 28px;
+}
+
+.dark-code-rotator.dir-left {
+  transform: rotate(-90deg);
+}
+
+.dark-code-text {
+  font-family: 'Space Mono', monospace;
+  font-size: clamp(44px, 12vw, 76px);
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  white-space: nowrap;
+  font-stretch: 100%;
+}
+
+.dark-flip-btn {
+  position: fixed;
+  left: max(18px, calc(env(safe-area-inset-left, 0px) + 12px));
+  bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: #0a0a0a;
+  color: #ffffff;
+  font-family: 'Space Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 27;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.dark-flip-btn:active { transform: scale(0.92); }
+
+/* Square box on bottom right just above where the circle sits; circle is hidden */
+.dark-exit-square {
+  position: fixed;
+  right: max(22px, calc(env(safe-area-inset-right, 0px) + 16px));
+  bottom: max(78px, calc(env(safe-area-inset-bottom, 0px) + 72px));
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  border: 2px solid #ffffff;
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 27;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.dark-exit-square:active { transform: scale(0.92); }
 
 /* ── Buttons ── */
 .main-actions {
@@ -702,8 +813,21 @@ body {
 </style>
 
 <div id="dim-overlay"></div>
+
+<!-- Stationary toggle right above the bottom-right corner ring -->
+<button class="dark-above-ring" id="darkness-trigger" type="button" title="Darkness Landscape" aria-label="Darkness Landscape">▪</button>
+
 <div class="corner-ring" id="admin-trigger" title="Admin">
   <img id="corner-ring-img" src="https://files.catbox.moe/scz73s.png" alt="">
+</div>
+
+<!-- Pure Darkness Landscape Overlay (Main Panel Only) -->
+<div id="dark-stage" class="dark-stage" hidden>
+  <div id="dark-code-rotator" class="dark-code-rotator">
+    <div id="dark-code-text" class="dark-code-text">No codes left</div>
+  </div>
+  <button id="dark-flip-btn" class="dark-flip-btn" type="button" title="Flip left/right" aria-label="Flip left/right">⇄</button>
+  <button id="dark-exit-square" class="dark-exit-square" type="button" title="Exit darkness" aria-label="Exit darkness">□</button>
 </div>
 
 <!-- Main view: customer-facing -->
@@ -830,6 +954,8 @@ const TARGET_PER_SCREENSHOT = 10;
 let undoStack = [];
 let redoStack = [];
 let reviewCodes = [];
+let darknessActive = false;
+let landscapePointLeft = false;
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || { codes: [] }; }
@@ -857,8 +983,16 @@ function isAvailable(c) {
   return !c.used && !c.broken;
 }
 
-// Strict O -> 0 and I -> 1 while preserving capital L (and all other characters)
-function normalizeCodeGlyphs(raw) {
+// Preserve exact code glyphs for pasted/typed stacks (only strip surrounding punctuation)
+function cleanPastedToken(raw) {
+  return String(raw || '')
+    .replace(/['"`.,|;:/\\]+/g, ' ')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+// OCR glyph helper: O -> 0 and I -> 1 while keeping capital L untouched
+function normalizeOcrGlyphs(raw) {
   return String(raw || '')
     .replace(/['"`.,|;:/\\]+/g, ' ')
     .toUpperCase()
@@ -868,11 +1002,10 @@ function normalizeCodeGlyphs(raw) {
 }
 
 function parseCodeStack(rawText) {
-  const tokens = String(rawText || '')
+  return String(rawText || '')
     .split(/[\s\r\n|,;/]+/)
-    .map(part => normalizeCodeGlyphs(part))
+    .map(part => cleanPastedToken(part))
     .filter(Boolean);
-  return tokens;
 }
 
 const codeInputEl = document.getElementById('code-input');
@@ -911,6 +1044,54 @@ function refreshViews() {
   }
 }
 
+function renderDarkStage(current) {
+  const darkText = document.getElementById('dark-code-text');
+  const rotator = document.getElementById('dark-code-rotator');
+  darkText.textContent = current ? current.code : 'No codes left';
+  rotator.classList.toggle('dir-left', landscapePointLeft);
+}
+
+function setDarknessMode(active) {
+  darknessActive = Boolean(active);
+  const stage = document.getElementById('dark-stage');
+  const trigger = document.getElementById('darkness-trigger');
+  const ring = document.getElementById('admin-trigger');
+  const mainView = document.getElementById('main-view');
+  const adminView = document.getElementById('admin-view');
+
+  if (darknessActive) {
+    adminView.hidden = true;
+    mainView.hidden = true;
+    ring.hidden = true;
+    trigger.hidden = true;
+    stage.hidden = false;
+    renderMain();
+  } else {
+    stage.hidden = true;
+    trigger.hidden = false;
+    ring.hidden = false;
+    mainView.hidden = false;
+    renderMain();
+  }
+}
+
+document.getElementById('darkness-trigger').addEventListener('click', () => {
+  if (!document.getElementById('main-view').hidden) {
+    setDarknessMode(true);
+  }
+});
+
+document.getElementById('dark-exit-square').addEventListener('click', () => {
+  setDarknessMode(false);
+});
+
+document.getElementById('dark-flip-btn').addEventListener('click', () => {
+  landscapePointLeft = !landscapePointLeft;
+  const { codes } = load();
+  const remaining = codes.filter(isAvailable);
+  renderDarkStage(remaining[0] || null);
+});
+
 function renderMain() {
   const { codes } = load();
   const remaining = codes.filter(isAvailable);
@@ -932,6 +1113,10 @@ function renderMain() {
     counter.textContent = '';
     btnUsed.disabled = true;
     btnBroken.disabled = true;
+  }
+
+  if (darknessActive) {
+    renderDarkStage(current);
   }
   updateHistoryButtons();
 }
@@ -1014,12 +1199,14 @@ function renderAdmin() {
 }
 
 function showAdmin() {
+  setDarknessMode(false);
   document.getElementById('main-view').hidden = true;
   document.getElementById('admin-view').hidden = false;
   renderAdmin();
   checkDuplicate();
 }
 function showMain() {
+  setDarknessMode(false);
   document.getElementById('main-view').hidden = false;
   document.getElementById('admin-view').hidden = true;
   renderMain();
@@ -1129,7 +1316,7 @@ codeInputEl.addEventListener('paste', () => {
   setTimeout(checkDuplicate, 0);
 });
 
-// Add single code or pasted stack of 8-9 character codes
+// Add single code or pasted stack of 8-9 character codes (exact characters preserved)
 function addCode() {
   const tokens = parseCodeStack(codeInputEl.value);
   if (!tokens.length) return;
@@ -1236,7 +1423,7 @@ function extractStrictEightCodesFromText(ocrText) {
   for (const line of lines) {
     const tokens = line.trim().split(/[^A-Za-z0-9]+/);
     for (const tok of tokens) {
-      const clean = normalizeCodeGlyphs(tok);
+      const clean = normalizeOcrGlyphs(tok);
       if (isValidStrictEightCode(clean) && !found.includes(clean)) {
         found.push(clean);
       }
@@ -1498,7 +1685,7 @@ ocrFileInput.addEventListener('change', async () => {
   renderReviewGrid();
 });
 
-// Batch or single missing code addition into the 3-column grid
+// Batch or single missing code addition into the 3-column grid (preserves exact code characters)
 function addMissingCodesToReview() {
   const tokens = parseCodeStack(missingCodeInput.value);
   if (!tokens.length) return;
@@ -1574,15 +1761,17 @@ let dragStartY = null;
 let dragBaseDim = 0;
 
 document.addEventListener('touchstart', e => {
+  if (darknessActive) return;
   if (document.getElementById('main-view').hidden) return;
   if (!document.getElementById('review-modal-backdrop').hidden) return;
-  if (e.target.closest('#admin-trigger')) return;
+  if (e.target.closest('#admin-trigger, #darkness-trigger')) return;
   if (e.target.closest('input, textarea, button')) return;
   dragStartY = e.touches[0].clientY;
   dragBaseDim = dimOpacity;
 }, { passive: true });
 
 document.addEventListener('touchmove', e => {
+  if (darknessActive) return;
   if (document.getElementById('main-view').hidden) return;
   if (!document.getElementById('review-modal-backdrop').hidden) return;
   if (dragStartY === null) return;
