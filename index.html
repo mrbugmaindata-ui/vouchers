@@ -62,7 +62,7 @@ html, body {
   padding:
     max(14px, env(safe-area-inset-top, 0px))
     max(14px, env(safe-area-inset-right, 0px))
-    max(76px, env(safe-area-inset-bottom, 0px))
+    max(32px, env(safe-area-inset-bottom, 0px))
     max(14px, env(safe-area-inset-left, 0px));
   display: flex; flex-direction: column; gap: 12px;
 }
@@ -455,29 +455,6 @@ html, body {
   transform: scale(0.95);
 }
 
-/* Temporary Floating Copy Popup */
-.temp-copy-popup {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: max(18px, env(safe-area-inset-bottom, 0px));
-  z-index: 35;
-  background: linear-gradient(135deg, #7c3aed, #9333ea);
-  color: #fff;
-  border: 1px solid #c084fc;
-  border-radius: 999px;
-  padding: 11px 18px;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7), 0 0 18px rgba(147, 51, 234, 0.45);
-}
-.temp-copy-popup:active {
-  transform: scale(0.96);
-  filter: brightness(1.12);
-}
-
 .toast {
   position: fixed; bottom: 22px; left: 50%;
   transform: translateX(-50%);
@@ -523,9 +500,6 @@ html, body {
 
   <div class="code-list" id="code-list"></div>
 </div>
-
-<!-- Temporary Floating Copy Button -->
-<button class="temp-copy-popup" id="btn-copy-all-existing">COPY ALL (0)</button>
 
 <!-- Claimed Panel -->
 <div class="sub-panel" id="claimed-panel" hidden>
@@ -934,23 +908,22 @@ function fmtTime(ts) {
     + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 }
 
-function copyText(text, customToast) {
-  const toastMsg = customToast || ('COPIED: ' + text);
+function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast(toastMsg)).catch(() => fallbackCopy(text, toastMsg));
+    navigator.clipboard.writeText(text).then(() => showToast('COPIED: ' + text)).catch(() => fallbackCopy(text));
   } else {
-    fallbackCopy(text, toastMsg);
+    fallbackCopy(text);
   }
 }
 
-function fallbackCopy(text, toastMsg) {
+function fallbackCopy(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
   document.body.appendChild(ta);
   ta.select();
   document.execCommand('copy');
   document.body.removeChild(ta);
-  showToast(toastMsg || ('COPIED: ' + text));
+  showToast('COPIED: ' + text);
 }
 
 function isAvail(item) { return !item.claimed && !item.borrowed && !item.deleted; }
@@ -994,11 +967,6 @@ function renderAll() {
   document.getElementById('claimed-count').textContent  = `TOTAL CLAIMED: ${claimed.length}`;
   document.getElementById('borrowed-count').textContent = `TOTAL BORROWED: ${borrowed.length}`;
   document.getElementById('deleted-count').textContent  = `TOTAL DELETED: ${deleted.length}`;
-
-  const copyAllBtn = document.getElementById('btn-copy-all-existing');
-  if (copyAllBtn) {
-    copyAllBtn.textContent = `COPY ALL (${s.codes.length})`;
-  }
 
   const listEl = document.getElementById('code-list');
   if (!avail.length) {
@@ -1072,17 +1040,6 @@ function renderAll() {
 }
 
 setInterval(rotateMasksInPlace, 3000);
-
-// Temporary Copy All Existing Codes Button
-document.getElementById('btn-copy-all-existing').addEventListener('click', () => {
-  const s = loadStore();
-  if (!s.codes.length) {
-    showToast('NO CODES IN SYSTEM');
-    return;
-  }
-  const allList = s.codes.map(c => c.code).join('\n');
-  copyText(allList, `COPIED ALL ${s.codes.length} CODES`);
-});
 
 // Retrieve PIN Popup logic
 const pinOverlay = document.getElementById('pin-overlay');
