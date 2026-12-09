@@ -20,6 +20,7 @@
   --decoy: #a78bfa;
   --danger: #f43f5e;
   --warn: #f59e0b;
+  --ok: #10b981;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -272,6 +273,11 @@ html, body {
   color: #fbbf24;
   border-color: rgba(245, 158, 11, 0.3);
 }
+.status-badge.paid {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.42);
+}
 .status-badge.deleted {
   background: rgba(244, 63, 94, 0.16);
   color: #fb7185;
@@ -286,6 +292,11 @@ html, body {
   padding: 4px 9px;
   font-size: 10px;
   letter-spacing: 0.04em;
+}
+.meta-pill.paid-time {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.32);
+  background: rgba(16, 185, 129, 0.09);
 }
 
 .card-actions {
@@ -337,6 +348,22 @@ html, body {
   background: rgba(147, 51, 234, 0.35);
   color: #fff;
   border-color: #c084fc;
+}
+.pill-btn.pay-btn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.48);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.pill-btn.pay-btn:active {
+  background: rgba(245, 158, 11, 0.32);
+  color: #fff;
+}
+.pill-btn.pay-btn.confirming {
+  background: rgba(244, 63, 94, 0.24);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.65);
 }
 
 .empty-msg {
@@ -749,6 +776,8 @@ const SAFE_CHARS   = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
 
 const revealedMap = {};
 const activeMaskMap = {}; // realCode -> currently displayed claimed/mask code
+let payConfirmCode = null;
+let payConfirmTimer = null;
 let toastTimer = null;
 let pendingRetrieveCode = null;
 let pinBuffer = '';
@@ -777,11 +806,9 @@ function getClaimedPool(store) {
     .map(c => c.code);
 }
 
-// Assigns unique claimed codes to unrevealed available cards so none repeat 2x at once
 function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
   const usedInCycle = new Set();
   const shuffledPool = shuffleArray(claimedPool);
-  const availPool = shuffledPool.filter(c => !usedInCycle.has(c));
   let poolCursor = 0;
 
   for (let i = 0; i < availItems.length; i++) {
@@ -804,8 +831,8 @@ function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
     }
 
     let picked = null;
-    while (poolCursor < availPool.length) {
-      const candidate = availPool[poolCursor++];
+    while (poolCursor < shuffledPool.length) {
+      const candidate = shuffledPool[poolCursor++];
       if (candidate !== realCode && !usedInCycle.has(candidate)) {
         picked = candidate;
         break;
@@ -813,7 +840,6 @@ function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
     }
 
     if (!picked) {
-      // If claimed pool ran out of unique items for this batch, generate a distinct fallback tag
       let fallbackIdx = i + 1;
       let fb = makeFallbackMask(realCode, fallbackIdx);
       while (fb === realCode || usedInCycle.has(fb)) {
@@ -869,6 +895,7 @@ function loadStore() {
             addedAt:    item.addedAt    || Date.now(),
             claimedAt:  item.claimedAt  || item.usedAt || null,
             borrowedAt: item.borrowedAt || (isBorrowed ? (item.usedAt || Date.now()) : null),
+            paidAt:     item.paidAt     || null,
             deletedAt:  item.deletedAt  || null
           };
         })
@@ -890,11 +917,12 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
 }
 
+// Allows all 8-character A-Z/0-9 codes (excluding I and O), including all-letter codes
 function sanitizeCode(raw) {
   const c = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.includes('I') || c.includes('O')) return null;
   if (c.length !== 8) return null;
-  if (!/[A-Z]/.test(c) || !/[0-9]/.test(c)) return null;
+  if (!/^[A-HJ-NP-Z0-9]{8}$/.test(c)) return null;
   return c;
 }
 
@@ -929,6 +957,14 @@ function fallbackCopy(text) {
 }
 
 function isAvail(item) { return !item.claimed && !item.borrowed && !item.deleted; }
+
+function clearPayConfirm() {
+  payConfirmCode = null;
+  if (payConfirmTimer) {
+    clearTimeout(payConfirmTimer);
+    payConfirmTimer = null;
+  }
+}
 
 function toggleReveal(code) {
   revealedMap[code] = !revealedMap[code];
@@ -1001,26 +1037,53 @@ function renderAll() {
     }).join('');
   }
 
-  const makeRecords = (items, tag, cls, tsKey) => items.length
-    ? items.map(item => `
+  document.getElementById('claimed-list').innerHTML = claimed.length
+    ? claimed.map(item => `
         <div class="voucher-card">
           <div class="card-top">
-            <div class="code-banner ${cls}-banner">
+            <div class="code-banner claimed-banner">
               <span class="code-value">${item.code}</span>
             </div>
             <button class="pill-btn" data-copy="${item.code}">Copy</button>
           </div>
           <div class="card-bottom">
             <div class="meta-group">
-              <span class="status-badge ${cls}">&#9670; ${tag}</span>
-              <span class="meta-pill">${fmtTime(item[tsKey])}</span>
+              <span class="status-badge claimed">&#9670; Claimed</span>
+              <span class="meta-pill">${fmtTime(item.claimedAt)}</span>
             </div>
           </div>
         </div>`).join('')
     : '<div class="empty-msg">// NONE</div>';
 
-  document.getElementById('claimed-list').innerHTML  = makeRecords(claimed, 'Claimed', 'claimed', 'claimedAt');
-  document.getElementById('borrowed-list').innerHTML = makeRecords(borrowed, 'Borrowed', 'borrowed', 'borrowedAt');
+  document.getElementById('borrowed-list').innerHTML = borrowed.length
+    ? borrowed.map(item => {
+        const isPaid = Boolean(item.paidAt);
+        const isConfirming = !isPaid && payConfirmCode === item.code;
+        const payControl = isPaid
+          ? `<span class="status-badge paid">&#9670; PAID</span>`
+          : `<button class="pill-btn pay-btn ${isConfirming ? 'confirming' : ''}" data-pay="${item.code}">${isConfirming ? 'SURE???' : 'PAY!!!!'}</button>`;
+        const paidTimePill = isPaid
+          ? `<span class="meta-pill paid-time">PAID: ${fmtTime(item.paidAt)}</span>`
+          : '';
+        return `
+        <div class="voucher-card">
+          <div class="card-top">
+            <div class="code-banner borrowed-banner">
+              <span class="code-value">${item.code}</span>
+            </div>
+            <button class="pill-btn" data-copy="${item.code}">Copy</button>
+          </div>
+          <div class="card-bottom">
+            <div class="meta-group">
+              <span class="status-badge borrowed">&#9670; Borrowed</span>
+              ${payControl}
+              <span class="meta-pill">${fmtTime(item.borrowedAt)}</span>
+              ${paidTimePill}
+            </div>
+          </div>
+        </div>`;
+      }).join('')
+    : '<div class="empty-msg">// NONE</div>';
 
   document.getElementById('deleted-list').innerHTML = deleted.length
     ? deleted.map(item => `
@@ -1043,6 +1106,36 @@ function renderAll() {
 
 // Rotate masked codes every 3 seconds
 setInterval(rotateMasksInPlace, 3000);
+
+// Borrowed two-tap PAY!!!! -> SURE??? -> PAID handler
+document.getElementById('borrowed-list').addEventListener('click', e => {
+  const payBtn = e.target.closest('[data-pay]');
+  if (!payBtn) return;
+  const code = payBtn.dataset.pay;
+
+  if (payConfirmCode !== code) {
+    clearPayConfirm();
+    payConfirmCode = code;
+    renderAll();
+    payConfirmTimer = setTimeout(() => {
+      clearPayConfirm();
+      renderAll();
+    }, 3000);
+    return;
+  }
+
+  clearPayConfirm();
+  const s = loadStore();
+  const idx = s.codes.findIndex(c => c.code === code && c.borrowed && !c.deleted);
+  if (idx === -1) return;
+  s.codes[idx] = {
+    ...s.codes[idx],
+    paidAt: Date.now()
+  };
+  saveStore(s);
+  renderAll();
+  showToast('MARKED PAID: ' + code);
+});
 
 // Retrieve PIN Popup logic
 const pinOverlay = document.getElementById('pin-overlay');
@@ -1127,7 +1220,7 @@ document.getElementById('btn-add').addEventListener('click', () => {
     const v = sanitizeCode(p);
     if (!v || s.codes.some(c => c.code === v)) { skipped++; continue; }
     s.codes.push({ code: v, claimed: false, borrowed: false, deleted: false,
-      addedAt: Date.now(), claimedAt: null, borrowedAt: null, deletedAt: null });
+      addedAt: Date.now(), claimedAt: null, borrowedAt: null, paidAt: null, deletedAt: null });
     added++;
   }
   saveStore(s); inp.value = ''; renderAll();
@@ -1150,7 +1243,7 @@ document.getElementById('code-list').addEventListener('click', e => {
     s.codes[idx] = { ...s.codes[idx], deleted: true, claimed: false, borrowed: false, deletedAt: now };
     showToast('MOVED TO DELETED');
   } else if (action === 'borrow') {
-    s.codes[idx] = { ...s.codes[idx], borrowed: true, claimed: false, deleted: false, borrowedAt: now };
+    s.codes[idx] = { ...s.codes[idx], borrowed: true, claimed: false, deleted: false, borrowedAt: now, paidAt: null };
     showToast('MOVED TO BORROWED');
   } else if (action === 'buy') {
     s.codes[idx] = { ...s.codes[idx], claimed: true, borrowed: false, deleted: false, claimedAt: now };
@@ -1172,8 +1265,8 @@ const pBorrowed = document.getElementById('borrowed-panel');
 const pDeleted  = document.getElementById('deleted-panel');
 const allPanels = [pClaimed, pBorrowed, pDeleted];
 
-function openPanel(p)  { allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
-function closePanels() { closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
+function openPanel(p)  { clearPayConfirm(); allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
+function closePanels() { clearPayConfirm(); closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
 
 document.getElementById('btn-open-claimed').addEventListener('click', () => openPanel(pClaimed));
 document.getElementById('btn-open-borrowed').addEventListener('click', () => openPanel(pBorrowed));
