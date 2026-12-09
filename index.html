@@ -278,6 +278,64 @@ html, body {
   border-color: rgba(244, 63, 94, 0.35);
 }
 
+.transfer-btn {
+  background: rgba(147, 51, 234, 0.16);
+  color: #e9d5ff;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color .12s ease, background-color .12s ease, color .12s ease;
+}
+.transfer-btn:hover, .transfer-btn:active, .transfer-btn.open {
+  background: rgba(147, 51, 234, 0.36);
+  border-color: #c084fc;
+  color: #fff;
+}
+
+.transfer-holder {
+  width: 100%;
+  background: #0b0718;
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.transfer-holder[hidden] {
+  display: none;
+}
+
+.transfer-opt {
+  background: var(--pill-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .12s ease, background-color .12s ease, color .12s ease;
+}
+.transfer-opt:hover, .transfer-opt:active {
+  border-color: #c084fc;
+  background: rgba(147, 51, 234, 0.28);
+  color: #fff;
+}
+.transfer-opt.is-current {
+  opacity: 0.45;
+  border-style: dashed;
+  cursor: default;
+}
+
 .meta-pill {
   background: var(--pill-bg);
   color: var(--text-dim);
@@ -549,7 +607,7 @@ html, body {
   </div>
 </div>
 
-<!-- Retrieve 9-Digit Keypad Popup -->
+<!-- Retrieve Keypad Popup -->
 <div class="pin-overlay" id="pin-overlay" hidden>
   <div class="pin-modal" role="dialog" aria-modal="true" aria-label="Retrieve Passcode">
     <div class="pin-header">
@@ -749,6 +807,7 @@ const SAFE_CHARS   = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
 
 const revealedMap = {};
 const activeMaskMap = {};
+let openTransferKey = null; // e.g. "claimed:ABC12345"
 let toastTimer = null;
 let pendingRetrieveCode = null;
 let pinBuffer = '';
@@ -928,6 +987,35 @@ function fallbackCopy(text) {
 
 function isAvail(item) { return !item.claimed && !item.borrowed && !item.deleted; }
 
+function applyStatusTransfer(code, dest) {
+  const s = loadStore();
+  const idx = s.codes.findIndex(c => c.code === code);
+  if (idx === -1) return;
+
+  const now = Date.now();
+  const base = { ...s.codes[idx] };
+
+  if (dest === 'available') {
+    s.codes[idx] = { ...base, claimed: false, borrowed: false, deleted: false, deletedAt: null };
+    showToast('TRANSFERRED TO AVAILABLE');
+  } else if (dest === 'claimed') {
+    s.codes[idx] = { ...base, claimed: true, borrowed: false, deleted: false, claimedAt: base.claimedAt || now, deletedAt: null };
+    showToast('TRANSFERRED TO CLAIMED');
+  } else if (dest === 'borrowed') {
+    s.codes[idx] = { ...base, claimed: false, borrowed: true, deleted: false, borrowedAt: base.borrowedAt || now, deletedAt: null };
+    showToast('TRANSFERRED TO BORROWED');
+  } else if (dest === 'deleted') {
+    s.codes[idx] = { ...base, claimed: false, borrowed: false, deleted: true, deletedAt: now };
+    showToast('TRANSFERRED TO DELETED');
+  }
+
+  delete revealedMap[code];
+  delete activeMaskMap[code];
+  openTransferKey = null;
+  saveStore(s);
+  renderAll();
+}
+
 function toggleReveal(code) {
   revealedMap[code] = !revealedMap[code];
   const rev = Boolean(revealedMap[code]);
@@ -948,6 +1036,28 @@ function toggleReveal(code) {
     valEl.classList.toggle('is-decoy', !rev);
   }
   if (toggleBtn) toggleBtn.textContent = rev ? 'Hide' : 'Show';
+}
+
+function renderTransferHolder(code, currentBucket) {
+  const key = `${currentBucket}:${code}`;
+  const isOpen = openTransferKey === key;
+  const opts = [
+    { id: 'available', label: 'AVAILABLE' },
+    { id: 'claimed',   label: 'CLAIMED' },
+    { id: 'borrowed',  label: 'BORROWED' },
+    { id: 'deleted',   label: 'DELETED' }
+  ];
+
+  return `
+    <div class="transfer-holder" data-transfer-holder="${key}" ${isOpen ? '' : 'hidden'}>
+      ${opts.map(o => {
+        const isCurrent = o.id === currentBucket;
+        return `<button class="transfer-opt ${isCurrent ? 'is-current' : ''}"
+          data-transfer-dest="${o.id}"
+          data-transfer-code="${code}"
+          data-transfer-from="${currentBucket}">${o.label}</button>`;
+      }).join('')}
+    </div>`;
 }
 
 function renderAll() {
@@ -999,47 +1109,79 @@ function renderAll() {
     }).join('');
   }
 
-  const makeRecords = (items, tag, cls, tsKey) => items.length
-    ? items.map(item => `
-        <div class="voucher-card">
-          <div class="card-top">
-            <div class="code-banner ${cls}-banner">
-              <span class="code-value">${item.code}</span>
+  const makeRecords = (items, tag, cls, bucket, tsKey) => items.length
+    ? items.map(item => {
+        const tKey = `${bucket}:${item.code}`;
+        const isOpen = openTransferKey === tKey;
+        return `
+          <div class="voucher-card">
+            <div class="card-top">
+              <div class="code-banner ${cls}-banner">
+                <span class="code-value">${item.code}</span>
+              </div>
+              <button class="pill-btn" data-copy="${item.code}">Copy</button>
             </div>
-            <button class="pill-btn" data-copy="${item.code}">Copy</button>
-          </div>
-          <div class="card-bottom">
-            <div class="meta-group">
-              <span class="status-badge ${cls}">&#9670; ${tag}</span>
-              <span class="meta-pill">${fmtTime(item[tsKey])}</span>
+            <div class="card-bottom">
+              <div class="meta-group">
+                <span class="status-badge ${cls}">&#9670; ${tag}</span>
+                <button class="transfer-btn ${isOpen ? 'open' : ''}" data-transfer-toggle="${tKey}">TRANSFER</button>
+                <span class="meta-pill">${fmtTime(item[tsKey])}</span>
+              </div>
+              ${renderTransferHolder(item.code, bucket)}
             </div>
-          </div>
-        </div>`).join('')
+          </div>`;
+      }).join('')
     : '<div class="empty-msg">// NONE</div>';
 
-  document.getElementById('claimed-list').innerHTML  = makeRecords(claimed, 'Claimed', 'claimed', 'claimedAt');
-  document.getElementById('borrowed-list').innerHTML = makeRecords(borrowed, 'Borrowed', 'borrowed', 'borrowedAt');
+  document.getElementById('claimed-list').innerHTML  = makeRecords(claimed, 'Claimed', 'claimed', 'claimed', 'claimedAt');
+  document.getElementById('borrowed-list').innerHTML = makeRecords(borrowed, 'Borrowed', 'borrowed', 'borrowed', 'borrowedAt');
 
   document.getElementById('deleted-list').innerHTML = deleted.length
-    ? deleted.map(item => `
-        <div class="voucher-card">
-          <div class="card-top">
-            <div class="code-banner deleted-banner">
-              <span class="code-value">${item.code}</span>
+    ? deleted.map(item => {
+        const tKey = `deleted:${item.code}`;
+        const isOpen = openTransferKey === tKey;
+        return `
+          <div class="voucher-card">
+            <div class="card-top">
+              <div class="code-banner deleted-banner">
+                <span class="code-value">${item.code}</span>
+              </div>
             </div>
-          </div>
-          <div class="card-bottom">
-            <div class="meta-group">
-              <span class="status-badge deleted">&#9670; Deleted</span>
-              <button class="pill-btn retrieve" data-retrieve="${item.code}">Retrieve</button>
-              <span class="meta-pill">${fmtTime(item.deletedAt)}</span>
+            <div class="card-bottom">
+              <div class="meta-group">
+                <span class="status-badge deleted">&#9670; Deleted</span>
+                <button class="transfer-btn ${isOpen ? 'open' : ''}" data-transfer-toggle="${tKey}">TRANSFER</button>
+                <button class="pill-btn retrieve" data-retrieve="${item.code}">Retrieve</button>
+                <span class="meta-pill">${fmtTime(item.deletedAt)}</span>
+              </div>
+              ${renderTransferHolder(item.code, 'deleted')}
             </div>
-          </div>
-        </div>`).join('')
+          </div>`;
+      }).join('')
     : '<div class="empty-msg">// NONE</div>';
 }
 
 setInterval(rotateMasksInPlace, 3000);
+
+// Transfer Holder toggle & selection (Claimed, Borrowed, Deleted only)
+document.addEventListener('click', e => {
+  const toggleBtn = e.target.closest('[data-transfer-toggle]');
+  if (toggleBtn) {
+    const key = toggleBtn.dataset.transferToggle;
+    openTransferKey = openTransferKey === key ? null : key;
+    renderAll();
+    return;
+  }
+
+  const optBtn = e.target.closest('[data-transfer-dest]');
+  if (optBtn) {
+    const dest = optBtn.dataset.transferDest;
+    const from = optBtn.dataset.transferFrom;
+    const code = optBtn.dataset.transferCode;
+    if (!dest || !code || dest === from) return;
+    applyStatusTransfer(code, dest);
+  }
+});
 
 // Retrieve PIN Popup logic
 const pinOverlay = document.getElementById('pin-overlay');
@@ -1169,8 +1311,8 @@ const pBorrowed = document.getElementById('borrowed-panel');
 const pDeleted  = document.getElementById('deleted-panel');
 const allPanels = [pClaimed, pBorrowed, pDeleted];
 
-function openPanel(p)  { allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
-function closePanels() { closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
+function openPanel(p)  { openTransferKey = null; allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
+function closePanels() { openTransferKey = null; closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
 
 document.getElementById('btn-open-claimed').addEventListener('click', () => openPanel(pClaimed));
 document.getElementById('btn-open-borrowed').addEventListener('click', () => openPanel(pBorrowed));
