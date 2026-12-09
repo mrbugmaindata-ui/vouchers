@@ -17,6 +17,7 @@
   --text: #e2d9f3;
   --text-dim: #7c69a3;
   --code: #f0abfc;
+  --decoy: #a78bfa;
   --danger: #f43f5e;
   --warn: #f59e0b;
 }
@@ -186,14 +187,17 @@ html, body {
 .code-banner.claimed-banner {
   border-color: rgba(59, 130, 246, 0.45);
   background: linear-gradient(90deg, rgba(59, 130, 246, 0.18) 0%, rgba(18, 20, 42, 0.92) 100%);
+  cursor: default;
 }
 .code-banner.borrowed-banner {
   border-color: rgba(245, 158, 11, 0.45);
   background: linear-gradient(90deg, rgba(245, 158, 11, 0.18) 0%, rgba(28, 20, 32, 0.92) 100%);
+  cursor: default;
 }
 .code-banner.deleted-banner {
-  border-color: rgba(244, 63, 94, 0.45);
-  background: linear-gradient(90deg, rgba(244, 63, 94, 0.18) 0%, rgba(28, 16, 28, 0.92) 100%);
+  border-color: rgba(244, 63, 94, 0.55);
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.26) 0%, rgba(36, 13, 25, 0.92) 60%, rgba(22, 11, 22, 0.96) 100%);
+  cursor: default;
 }
 
 .code-value {
@@ -203,16 +207,13 @@ html, body {
   color: var(--code);
   letter-spacing: 0.18em;
   white-space: nowrap;
-  opacity: 1;
-  filter: blur(0px);
-  will-change: opacity, filter;
-  transition: opacity .12s ease, filter .12s ease;
 }
-.code-value.blurred {
-  opacity: 0.42;
-  filter: blur(5px);
-  user-select: none;
-  -webkit-user-select: none;
+.code-value.is-decoy {
+  color: var(--decoy);
+  opacity: 0.72;
+}
+.deleted-banner .code-value {
+  color: #fda4af;
 }
 
 .btn-primary-act {
@@ -272,9 +273,9 @@ html, body {
   border-color: rgba(245, 158, 11, 0.3);
 }
 .status-badge.deleted {
-  background: rgba(244, 63, 94, 0.14);
+  background: rgba(244, 63, 94, 0.16);
   color: #fb7185;
-  border-color: rgba(244, 63, 94, 0.3);
+  border-color: rgba(244, 63, 94, 0.35);
 }
 
 .meta-pill {
@@ -325,6 +326,18 @@ html, body {
   color: #fb7185;
   background: rgba(244, 63, 94, 0.15);
 }
+.pill-btn.retrieve {
+  background: rgba(124, 58, 237, 0.18);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.45);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.pill-btn.retrieve:hover, .pill-btn.retrieve:active {
+  background: rgba(147, 51, 234, 0.35);
+  color: #fff;
+  border-color: #c084fc;
+}
 
 .empty-msg {
   color: var(--text-dim); font-size: 12px; letter-spacing: 0.08em;
@@ -340,6 +353,108 @@ html, body {
   z-index: 40; overflow-y: auto;
 }
 .sub-panel[hidden] { display: none; }
+
+/* Retrieve 9-Digit Passcode Popup */
+.pin-overlay {
+  position: fixed; inset: 0;
+  background: rgba(4, 2, 10, 0.82);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pin-overlay[hidden] { display: none; }
+
+.pin-modal {
+  width: 100%;
+  max-width: 248px;
+  background: #120c24;
+  border: 1px solid var(--border-hi);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75), 0 0 24px rgba(124, 58, 237, 0.28);
+}
+
+.pin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+
+.pin-close {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  border-radius: 7px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pin-close:active {
+  color: #fff;
+  border-color: var(--border-hi);
+}
+
+.pin-output {
+  height: 40px;
+  background: #090614;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  padding-left: 0.35em;
+  color: var(--code);
+  transition: border-color .12s ease, color .12s ease;
+}
+.pin-output.error {
+  border-color: var(--danger);
+  color: #fb7185;
+  animation: shake .24s ease;
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.pin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.pin-key {
+  height: 44px;
+  background: var(--pill-bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .1s ease, border-color .1s ease, transform .08s ease;
+}
+.pin-key:active {
+  background: rgba(147, 51, 234, 0.32);
+  border-color: var(--border-hi);
+  color: #fff;
+  transform: scale(0.95);
+}
 
 .toast {
   position: fixed; bottom: 22px; left: 50%;
@@ -432,6 +547,28 @@ html, body {
       </div>
     </div>
     <div class="code-list" id="deleted-list"></div>
+  </div>
+</div>
+
+<!-- Retrieve 9-Digit Keypad Popup -->
+<div class="pin-overlay" id="pin-overlay" hidden>
+  <div class="pin-modal" role="dialog" aria-modal="true" aria-label="Retrieve Passcode">
+    <div class="pin-header">
+      <span>RETRIEVE PIN</span>
+      <button class="pin-close" id="btn-close-pin">X</button>
+    </div>
+    <div class="pin-output" id="pin-output">___</div>
+    <div class="pin-grid" id="pin-grid">
+      <button class="pin-key" data-digit="7">7</button>
+      <button class="pin-key" data-digit="8">8</button>
+      <button class="pin-key" data-digit="9">9</button>
+      <button class="pin-key" data-digit="4">4</button>
+      <button class="pin-key" data-digit="5">5</button>
+      <button class="pin-key" data-digit="6">6</button>
+      <button class="pin-key" data-digit="1">1</button>
+      <button class="pin-key" data-digit="2">2</button>
+      <button class="pin-key" data-digit="3">3</button>
+    </div>
   </div>
 </div>
 
@@ -605,11 +742,87 @@ loop();
 
 
 // ═══════════════════════════════════════
-//  APP LOGIC
+//  APP LOGIC + DECOY + RETRIEVE PIN
 // ═══════════════════════════════════════
-const STORAGE_KEY = 'fn_vouchers_v1';
+const STORAGE_KEY  = 'fn_vouchers_v1';
+const RETRIEVE_PIN = '123';
+const SAFE_ALPHA   = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
+const SAFE_NUMS    = '0123456789';
+const SAFE_ALL     = SAFE_ALPHA + SAFE_NUMS;
+
 const revealedMap = {};
+const decoyMap    = {};
 let toastTimer = null;
+let pendingRetrieveCode = null;
+let pinBuffer = '';
+
+function hashCodeStr(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function makeRng(seed) {
+  let state = seed >>> 0;
+  return function () {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function generateDistantDecoy(realCode, salt = 0) {
+  const rng = makeRng(hashCodeStr(realCode) ^ (salt * 2654435761) ^ 0x9E3779B9);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const chars = [];
+    let matches = 0;
+    for (let i = 0; i < realCode.length; i++) {
+      const origCh = realCode[i];
+      let pool = SAFE_ALL;
+      if (i === 0) pool = SAFE_ALPHA;
+      else if (i === realCode.length - 1) pool = SAFE_NUMS;
+
+      let pick = origCh;
+      let guard = 0;
+      while (pick === origCh && guard < 25) {
+        pick = pool[Math.floor(rng() * pool.length)];
+        guard++;
+      }
+      if (pick === origCh) matches++;
+      chars.push(pick);
+    }
+
+    const candidate = chars.join('');
+    if (
+      candidate !== realCode &&
+      matches === 0 &&
+      /[A-Z]/.test(candidate) &&
+      /[0-9]/.test(candidate)
+    ) {
+      return candidate;
+    }
+  }
+
+  return realCode
+    .split('')
+    .map((ch, i) => {
+      const idx = SAFE_ALL.indexOf(ch);
+      const step = 11 + ((i * 5 + salt) % (SAFE_ALL.length - 13));
+      return SAFE_ALL[(idx + step) % SAFE_ALL.length];
+    })
+    .join('');
+}
+
+function getDecoyCode(realCode) {
+  if (!decoyMap[realCode]) {
+    decoyMap[realCode] = generateDistantDecoy(realCode, Object.keys(decoyMap).length + 1);
+  }
+  return decoyMap[realCode];
+}
 
 function loadStore() {
   try {
@@ -697,7 +910,10 @@ function toggleReveal(code) {
   }
   const valEl = card.querySelector('.code-value');
   const toggleBtn = card.querySelector('.pill-btn[data-action="toggle"]');
-  if (valEl) valEl.classList.toggle('blurred', !rev);
+  if (valEl) {
+    valEl.textContent = rev ? code : getDecoyCode(code);
+    valEl.classList.toggle('is-decoy', !rev);
+  }
   if (toggleBtn) toggleBtn.textContent = rev ? 'Hide' : 'Show';
 }
 
@@ -724,11 +940,12 @@ function renderAll() {
     listEl.innerHTML = avail.map((item, i) => {
       const rev = Boolean(revealedMap[item.code]);
       const idx = String(i + 1).padStart(2, '0');
+      const shownText = rev ? item.code : getDecoyCode(item.code);
       return `
         <div class="voucher-card" data-code="${item.code}">
           <div class="card-top">
             <div class="code-banner" data-action="toggle" data-code="${item.code}">
-              <span class="code-value ${rev ? '' : 'blurred'}">${item.code}</span>
+              <span class="code-value ${rev ? '' : 'is-decoy'}">${shownText}</span>
             </div>
             <button class="btn-primary-act" data-action="buy" data-code="${item.code}">Buy</button>
           </div>
@@ -767,8 +984,98 @@ function renderAll() {
 
   document.getElementById('claimed-list').innerHTML  = makeRecords(claimed, 'Claimed', 'claimed', 'claimedAt');
   document.getElementById('borrowed-list').innerHTML = makeRecords(borrowed, 'Borrowed', 'borrowed', 'borrowedAt');
-  document.getElementById('deleted-list').innerHTML  = makeRecords(deleted, 'Deleted', 'deleted', 'deletedAt');
+
+  document.getElementById('deleted-list').innerHTML = deleted.length
+    ? deleted.map(item => `
+        <div class="voucher-card">
+          <div class="card-top">
+            <div class="code-banner deleted-banner">
+              <span class="code-value">${item.code}</span>
+            </div>
+          </div>
+          <div class="card-bottom">
+            <div class="meta-group">
+              <span class="status-badge deleted">&#9670; Deleted</span>
+              <button class="pill-btn retrieve" data-retrieve="${item.code}">Retrieve</button>
+              <span class="meta-pill">${fmtTime(item.deletedAt)}</span>
+            </div>
+          </div>
+        </div>`).join('')
+    : '<div class="empty-msg">// NONE</div>';
 }
+
+// Retrieve PIN Popup logic
+const pinOverlay = document.getElementById('pin-overlay');
+const pinOutput  = document.getElementById('pin-output');
+
+function updatePinDisplay(isError = false) {
+  pinOutput.classList.toggle('error', isError);
+  pinOutput.textContent = pinBuffer.padEnd(3, '_');
+}
+
+function openRetrievePin(code) {
+  pendingRetrieveCode = code;
+  pinBuffer = '';
+  updatePinDisplay(false);
+  pinOverlay.hidden = false;
+}
+
+function closeRetrievePin() {
+  pinOverlay.hidden = true;
+  pendingRetrieveCode = null;
+  pinBuffer = '';
+}
+
+function retrieveDeletedCode(code) {
+  const s = loadStore();
+  const idx = s.codes.findIndex(c => c.code === code && c.deleted);
+  if (idx === -1) return;
+  s.codes[idx] = {
+    ...s.codes[idx],
+    deleted: false,
+    claimed: false,
+    borrowed: false,
+    deletedAt: null
+  };
+  saveStore(s);
+  renderAll();
+  showToast('RETRIEVED: ' + code);
+}
+
+document.getElementById('deleted-list').addEventListener('click', e => {
+  const btn = e.target.closest('[data-retrieve]');
+  if (!btn) return;
+  openRetrievePin(btn.dataset.retrieve);
+});
+
+document.getElementById('btn-close-pin').addEventListener('click', closeRetrievePin);
+pinOverlay.addEventListener('click', e => {
+  if (e.target === pinOverlay) closeRetrievePin();
+});
+
+document.getElementById('pin-grid').addEventListener('click', e => {
+  const key = e.target.closest('[data-digit]');
+  if (!key || !pendingRetrieveCode || pinBuffer.length >= 3) return;
+
+  pinBuffer += key.dataset.digit;
+  updatePinDisplay(false);
+
+  if (pinBuffer.length === 3) {
+    if (pinBuffer === RETRIEVE_PIN) {
+      const codeToRestore = pendingRetrieveCode;
+      setTimeout(() => {
+        closeRetrievePin();
+        retrieveDeletedCode(codeToRestore);
+      }, 120);
+    } else {
+      updatePinDisplay(true);
+      setTimeout(() => {
+        pinBuffer = '';
+        updatePinDisplay(false);
+      }, 320);
+    }
+  }
+});
 
 document.getElementById('btn-add').addEventListener('click', () => {
   const inp = document.getElementById('code-input');
@@ -809,7 +1116,10 @@ document.getElementById('code-list').addEventListener('click', e => {
     s.codes[idx] = { ...s.codes[idx], claimed: true, borrowed: false, deleted: false, claimedAt: now };
     showToast('MOVED TO CLAIMED');
   }
-  delete revealedMap[code]; saveStore(s); renderAll();
+  delete revealedMap[code];
+  delete decoyMap[code];
+  saveStore(s);
+  renderAll();
 });
 
 document.addEventListener('click', e => {
@@ -823,7 +1133,7 @@ const pDeleted  = document.getElementById('deleted-panel');
 const allPanels = [pClaimed, pBorrowed, pDeleted];
 
 function openPanel(p)  { allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
-function closePanels() { allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
+function closePanels() { closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
 
 document.getElementById('btn-open-claimed').addEventListener('click', () => openPanel(pClaimed));
 document.getElementById('btn-open-borrowed').addEventListener('click', () => openPanel(pBorrowed));
@@ -834,10 +1144,11 @@ document.getElementById('btn-close-deleted').addEventListener('click', closePane
 
 let tx = null, ty = null;
 document.addEventListener('touchstart', e => {
+  if (!pinOverlay.hidden) return;
   tx = e.touches[0].clientX; ty = e.touches[0].clientY;
 }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (tx === null) return;
+  if (tx === null || !pinOverlay.hidden) return;
   const dx = e.changedTouches[0].clientX - tx;
   const dy = e.changedTouches[0].clientY - ty;
   tx = null; ty = null;
