@@ -210,7 +210,7 @@ html, body {
 }
 .code-value.is-decoy {
   color: var(--decoy);
-  opacity: 0.72;
+  opacity: 0.78;
 }
 .deleted-banner .code-value {
   color: #fda4af;
@@ -354,7 +354,6 @@ html, body {
 }
 .sub-panel[hidden] { display: none; }
 
-/* Retrieve 9-Digit Passcode Popup */
 .pin-overlay {
   position: fixed; inset: 0;
   background: rgba(4, 2, 10, 0.82);
@@ -742,86 +741,117 @@ loop();
 
 
 // ═══════════════════════════════════════
-//  APP LOGIC + DECOY + RETRIEVE PIN
+//  APP LOGIC + CLAIMED-POOL 3S ROTATOR
 // ═══════════════════════════════════════
 const STORAGE_KEY  = 'fn_vouchers_v1';
 const RETRIEVE_PIN = '123';
-const SAFE_ALPHA   = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
-const SAFE_NUMS    = '0123456789';
-const SAFE_ALL     = SAFE_ALPHA + SAFE_NUMS;
+const SAFE_CHARS   = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
 
 const revealedMap = {};
-const decoyMap    = {};
+const activeMaskMap = {}; // realCode -> currently displayed claimed/mask code
 let toastTimer = null;
 let pendingRetrieveCode = null;
 let pinBuffer = '';
 
-function hashCodeStr(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  return h;
+  return copy;
 }
 
-function makeRng(seed) {
-  let state = seed >>> 0;
-  return function () {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function makeFallbackMask(seedStr, index) {
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    const chCode = seedStr.charCodeAt(i % Math.max(1, seedStr.length));
+    out += SAFE_CHARS[(chCode * (i + 3) + index * 11 + i * 7) % SAFE_CHARS.length];
+  }
+  return out;
 }
 
-function generateDistantDecoy(realCode, salt = 0) {
-  const rng = makeRng(hashCodeStr(realCode) ^ (salt * 2654435761) ^ 0x9E3779B9);
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const chars = [];
-    let matches = 0;
-    for (let i = 0; i < realCode.length; i++) {
-      const origCh = realCode[i];
-      let pool = SAFE_ALL;
-      if (i === 0) pool = SAFE_ALPHA;
-      else if (i === realCode.length - 1) pool = SAFE_NUMS;
+function getClaimedPool(store) {
+  return store.codes
+    .filter(c => c.claimed && !c.borrowed && !c.deleted && c.code)
+    .map(c => c.code);
+}
 
-      let pick = origCh;
-      let guard = 0;
-      while (pick === origCh && guard < 25) {
-        pick = pool[Math.floor(rng() * pool.length)];
-        guard++;
+// Assigns unique claimed codes to unrevealed available cards so none repeat 2x at once
+function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
+  const usedInCycle = new Set();
+  const shuffledPool = shuffleArray(claimedPool);
+  const availPool = shuffledPool.filter(c => !usedInCycle.has(c));
+  let poolCursor = 0;
+
+  for (let i = 0; i < availItems.length; i++) {
+    const realCode = availItems[i].code;
+    if (revealedMap[realCode]) {
+      delete activeMaskMap[realCode];
+      continue;
+    }
+
+    const current = activeMaskMap[realCode];
+    const currentStillValid =
+      !forceNew &&
+      current &&
+      claimedPool.includes(current) &&
+      !usedInCycle.has(current);
+
+    if (currentStillValid) {
+      usedInCycle.add(current);
+      continue;
+    }
+
+    let picked = null;
+    while (poolCursor < availPool.length) {
+      const candidate = availPool[poolCursor++];
+      if (candidate !== realCode && !usedInCycle.has(candidate)) {
+        picked = candidate;
+        break;
       }
-      if (pick === origCh) matches++;
-      chars.push(pick);
     }
 
-    const candidate = chars.join('');
-    if (
-      candidate !== realCode &&
-      matches === 0 &&
-      /[A-Z]/.test(candidate) &&
-      /[0-9]/.test(candidate)
-    ) {
-      return candidate;
+    if (!picked) {
+      // If claimed pool ran out of unique items for this batch, generate a distinct fallback tag
+      let fallbackIdx = i + 1;
+      let fb = makeFallbackMask(realCode, fallbackIdx);
+      while (fb === realCode || usedInCycle.has(fb)) {
+        fallbackIdx++;
+        fb = makeFallbackMask(realCode + '_' + Date.now(), fallbackIdx);
+      }
+      picked = fb;
     }
+
+    activeMaskMap[realCode] = picked;
+    usedInCycle.add(picked);
   }
-
-  return realCode
-    .split('')
-    .map((ch, i) => {
-      const idx = SAFE_ALL.indexOf(ch);
-      const step = 11 + ((i * 5 + salt) % (SAFE_ALL.length - 13));
-      return SAFE_ALL[(idx + step) % SAFE_ALL.length];
-    })
-    .join('');
 }
 
-function getDecoyCode(realCode) {
-  if (!decoyMap[realCode]) {
-    decoyMap[realCode] = generateDistantDecoy(realCode, Object.keys(decoyMap).length + 1);
+function rotateMasksInPlace() {
+  if (!document.getElementById('claimed-panel').hidden ||
+      !document.getElementById('borrowed-panel').hidden ||
+      !document.getElementById('deleted-panel').hidden) {
+    return;
   }
-  return decoyMap[realCode];
+
+  const s = loadStore();
+  const avail = s.codes.filter(isAvail);
+  if (!avail.length) return;
+
+  const claimedPool = getClaimedPool(s);
+  assignUniqueMasks(avail, claimedPool, true);
+
+  for (const item of avail) {
+    if (revealedMap[item.code]) continue;
+    const card = document.querySelector(`.voucher-card[data-code="${CSS.escape(item.code)}"]`);
+    if (!card) continue;
+    const valEl = card.querySelector('.code-value');
+    if (valEl) {
+      valEl.textContent = activeMaskMap[item.code];
+      valEl.classList.add('is-decoy');
+    }
+  }
 }
 
 function loadStore() {
@@ -908,10 +938,15 @@ function toggleReveal(code) {
     renderAll();
     return;
   }
+
+  const s = loadStore();
+  const avail = s.codes.filter(isAvail);
+  assignUniqueMasks(avail, getClaimedPool(s), false);
+
   const valEl = card.querySelector('.code-value');
   const toggleBtn = card.querySelector('.pill-btn[data-action="toggle"]');
   if (valEl) {
-    valEl.textContent = rev ? code : getDecoyCode(code);
+    valEl.textContent = rev ? code : (activeMaskMap[code] || makeFallbackMask(code, 1));
     valEl.classList.toggle('is-decoy', !rev);
   }
   if (toggleBtn) toggleBtn.textContent = rev ? 'Hide' : 'Show';
@@ -927,6 +962,8 @@ function renderAll() {
   const deleted  = s.codes.filter(c => c.deleted)
     .sort((a, b) => (b.deletedAt  || 0) - (a.deletedAt  || 0));
 
+  assignUniqueMasks(avail, claimed.map(c => c.code), false);
+
   document.getElementById('available-count').textContent =
     `AVAIL:${avail.length} | CLAIMED:${claimed.length} • BRWD:${borrowed.length} • DEL:${deleted.length}`;
   document.getElementById('claimed-count').textContent  = `TOTAL CLAIMED: ${claimed.length}`;
@@ -940,7 +977,7 @@ function renderAll() {
     listEl.innerHTML = avail.map((item, i) => {
       const rev = Boolean(revealedMap[item.code]);
       const idx = String(i + 1).padStart(2, '0');
-      const shownText = rev ? item.code : getDecoyCode(item.code);
+      const shownText = rev ? item.code : (activeMaskMap[item.code] || makeFallbackMask(item.code, i + 1));
       return `
         <div class="voucher-card" data-code="${item.code}">
           <div class="card-top">
@@ -1003,6 +1040,9 @@ function renderAll() {
         </div>`).join('')
     : '<div class="empty-msg">// NONE</div>';
 }
+
+// Rotate masked codes every 3 seconds
+setInterval(rotateMasksInPlace, 3000);
 
 // Retrieve PIN Popup logic
 const pinOverlay = document.getElementById('pin-overlay');
@@ -1117,7 +1157,7 @@ document.getElementById('code-list').addEventListener('click', e => {
     showToast('MOVED TO CLAIMED');
   }
   delete revealedMap[code];
-  delete decoyMap[code];
+  delete activeMaskMap[code];
   saveStore(s);
   renderAll();
 });
