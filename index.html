@@ -20,7 +20,6 @@
   --decoy: #a78bfa;
   --danger: #f43f5e;
   --warn: #f59e0b;
-  --ok: #10b981;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -63,7 +62,7 @@ html, body {
   padding:
     max(14px, env(safe-area-inset-top, 0px))
     max(14px, env(safe-area-inset-right, 0px))
-    max(32px, env(safe-area-inset-bottom, 0px))
+    max(76px, env(safe-area-inset-bottom, 0px))
     max(14px, env(safe-area-inset-left, 0px));
   display: flex; flex-direction: column; gap: 12px;
 }
@@ -273,11 +272,6 @@ html, body {
   color: #fbbf24;
   border-color: rgba(245, 158, 11, 0.3);
 }
-.status-badge.paid {
-  background: rgba(16, 185, 129, 0.18);
-  color: #34d399;
-  border-color: rgba(16, 185, 129, 0.42);
-}
 .status-badge.deleted {
   background: rgba(244, 63, 94, 0.16);
   color: #fb7185;
@@ -292,11 +286,6 @@ html, body {
   padding: 4px 9px;
   font-size: 10px;
   letter-spacing: 0.04em;
-}
-.meta-pill.paid-time {
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.32);
-  background: rgba(16, 185, 129, 0.09);
 }
 
 .card-actions {
@@ -348,22 +337,6 @@ html, body {
   background: rgba(147, 51, 234, 0.35);
   color: #fff;
   border-color: #c084fc;
-}
-.pill-btn.pay-btn {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.48);
-  padding: 4px 10px;
-  border-radius: 8px;
-}
-.pill-btn.pay-btn:active {
-  background: rgba(245, 158, 11, 0.32);
-  color: #fff;
-}
-.pill-btn.pay-btn.confirming {
-  background: rgba(244, 63, 94, 0.24);
-  color: #fda4af;
-  border-color: rgba(244, 63, 94, 0.65);
 }
 
 .empty-msg {
@@ -482,6 +455,29 @@ html, body {
   transform: scale(0.95);
 }
 
+/* Temporary Floating Copy Popup */
+.temp-copy-popup {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  z-index: 35;
+  background: linear-gradient(135deg, #7c3aed, #9333ea);
+  color: #fff;
+  border: 1px solid #c084fc;
+  border-radius: 999px;
+  padding: 11px 18px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7), 0 0 18px rgba(147, 51, 234, 0.45);
+}
+.temp-copy-popup:active {
+  transform: scale(0.96);
+  filter: brightness(1.12);
+}
+
 .toast {
   position: fixed; bottom: 22px; left: 50%;
   transform: translateX(-50%);
@@ -527,6 +523,9 @@ html, body {
 
   <div class="code-list" id="code-list"></div>
 </div>
+
+<!-- Temporary Floating Copy Button -->
+<button class="temp-copy-popup" id="btn-copy-all-existing">COPY ALL (0)</button>
 
 <!-- Claimed Panel -->
 <div class="sub-panel" id="claimed-panel" hidden>
@@ -775,9 +774,7 @@ const RETRIEVE_PIN = '123';
 const SAFE_CHARS   = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
 
 const revealedMap = {};
-const activeMaskMap = {}; // realCode -> currently displayed claimed/mask code
-let payConfirmCode = null;
-let payConfirmTimer = null;
+const activeMaskMap = {};
 let toastTimer = null;
 let pendingRetrieveCode = null;
 let pinBuffer = '';
@@ -809,6 +806,7 @@ function getClaimedPool(store) {
 function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
   const usedInCycle = new Set();
   const shuffledPool = shuffleArray(claimedPool);
+  const availPool = shuffledPool.filter(c => !usedInCycle.has(c));
   let poolCursor = 0;
 
   for (let i = 0; i < availItems.length; i++) {
@@ -831,8 +829,8 @@ function assignUniqueMasks(availItems, claimedPool, forceNew = false) {
     }
 
     let picked = null;
-    while (poolCursor < shuffledPool.length) {
-      const candidate = shuffledPool[poolCursor++];
+    while (poolCursor < availPool.length) {
+      const candidate = availPool[poolCursor++];
       if (candidate !== realCode && !usedInCycle.has(candidate)) {
         picked = candidate;
         break;
@@ -895,7 +893,6 @@ function loadStore() {
             addedAt:    item.addedAt    || Date.now(),
             claimedAt:  item.claimedAt  || item.usedAt || null,
             borrowedAt: item.borrowedAt || (isBorrowed ? (item.usedAt || Date.now()) : null),
-            paidAt:     item.paidAt     || null,
             deletedAt:  item.deletedAt  || null
           };
         })
@@ -917,12 +914,11 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
 }
 
-// Allows all 8-character A-Z/0-9 codes (excluding I and O), including all-letter codes
 function sanitizeCode(raw) {
   const c = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.includes('I') || c.includes('O')) return null;
   if (c.length !== 8) return null;
-  if (!/^[A-HJ-NP-Z0-9]{8}$/.test(c)) return null;
+  if (!/[A-Z0-9]/.test(c)) return null;
   return c;
 }
 
@@ -938,33 +934,26 @@ function fmtTime(ts) {
     + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 }
 
-function copyText(text) {
+function copyText(text, customToast) {
+  const toastMsg = customToast || ('COPIED: ' + text);
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast('COPIED: ' + text)).catch(() => fallbackCopy(text));
+    navigator.clipboard.writeText(text).then(() => showToast(toastMsg)).catch(() => fallbackCopy(text, toastMsg));
   } else {
-    fallbackCopy(text);
+    fallbackCopy(text, toastMsg);
   }
 }
 
-function fallbackCopy(text) {
+function fallbackCopy(text, toastMsg) {
   const ta = document.createElement('textarea');
   ta.value = text;
   document.body.appendChild(ta);
   ta.select();
   document.execCommand('copy');
   document.body.removeChild(ta);
-  showToast('COPIED: ' + text);
+  showToast(toastMsg || ('COPIED: ' + text));
 }
 
 function isAvail(item) { return !item.claimed && !item.borrowed && !item.deleted; }
-
-function clearPayConfirm() {
-  payConfirmCode = null;
-  if (payConfirmTimer) {
-    clearTimeout(payConfirmTimer);
-    payConfirmTimer = null;
-  }
-}
 
 function toggleReveal(code) {
   revealedMap[code] = !revealedMap[code];
@@ -1006,6 +995,11 @@ function renderAll() {
   document.getElementById('borrowed-count').textContent = `TOTAL BORROWED: ${borrowed.length}`;
   document.getElementById('deleted-count').textContent  = `TOTAL DELETED: ${deleted.length}`;
 
+  const copyAllBtn = document.getElementById('btn-copy-all-existing');
+  if (copyAllBtn) {
+    copyAllBtn.textContent = `COPY ALL (${s.codes.length})`;
+  }
+
   const listEl = document.getElementById('code-list');
   if (!avail.length) {
     listEl.innerHTML = '<div class="empty-msg">// VAULT IS EMPTY</div>';
@@ -1037,53 +1031,26 @@ function renderAll() {
     }).join('');
   }
 
-  document.getElementById('claimed-list').innerHTML = claimed.length
-    ? claimed.map(item => `
+  const makeRecords = (items, tag, cls, tsKey) => items.length
+    ? items.map(item => `
         <div class="voucher-card">
           <div class="card-top">
-            <div class="code-banner claimed-banner">
+            <div class="code-banner ${cls}-banner">
               <span class="code-value">${item.code}</span>
             </div>
             <button class="pill-btn" data-copy="${item.code}">Copy</button>
           </div>
           <div class="card-bottom">
             <div class="meta-group">
-              <span class="status-badge claimed">&#9670; Claimed</span>
-              <span class="meta-pill">${fmtTime(item.claimedAt)}</span>
+              <span class="status-badge ${cls}">&#9670; ${tag}</span>
+              <span class="meta-pill">${fmtTime(item[tsKey])}</span>
             </div>
           </div>
         </div>`).join('')
     : '<div class="empty-msg">// NONE</div>';
 
-  document.getElementById('borrowed-list').innerHTML = borrowed.length
-    ? borrowed.map(item => {
-        const isPaid = Boolean(item.paidAt);
-        const isConfirming = !isPaid && payConfirmCode === item.code;
-        const payControl = isPaid
-          ? `<span class="status-badge paid">&#9670; PAID</span>`
-          : `<button class="pill-btn pay-btn ${isConfirming ? 'confirming' : ''}" data-pay="${item.code}">${isConfirming ? 'SURE???' : 'PAY!!!!'}</button>`;
-        const paidTimePill = isPaid
-          ? `<span class="meta-pill paid-time">PAID: ${fmtTime(item.paidAt)}</span>`
-          : '';
-        return `
-        <div class="voucher-card">
-          <div class="card-top">
-            <div class="code-banner borrowed-banner">
-              <span class="code-value">${item.code}</span>
-            </div>
-            <button class="pill-btn" data-copy="${item.code}">Copy</button>
-          </div>
-          <div class="card-bottom">
-            <div class="meta-group">
-              <span class="status-badge borrowed">&#9670; Borrowed</span>
-              ${payControl}
-              <span class="meta-pill">${fmtTime(item.borrowedAt)}</span>
-              ${paidTimePill}
-            </div>
-          </div>
-        </div>`;
-      }).join('')
-    : '<div class="empty-msg">// NONE</div>';
+  document.getElementById('claimed-list').innerHTML  = makeRecords(claimed, 'Claimed', 'claimed', 'claimedAt');
+  document.getElementById('borrowed-list').innerHTML = makeRecords(borrowed, 'Borrowed', 'borrowed', 'borrowedAt');
 
   document.getElementById('deleted-list').innerHTML = deleted.length
     ? deleted.map(item => `
@@ -1104,37 +1071,17 @@ function renderAll() {
     : '<div class="empty-msg">// NONE</div>';
 }
 
-// Rotate masked codes every 3 seconds
 setInterval(rotateMasksInPlace, 3000);
 
-// Borrowed two-tap PAY!!!! -> SURE??? -> PAID handler
-document.getElementById('borrowed-list').addEventListener('click', e => {
-  const payBtn = e.target.closest('[data-pay]');
-  if (!payBtn) return;
-  const code = payBtn.dataset.pay;
-
-  if (payConfirmCode !== code) {
-    clearPayConfirm();
-    payConfirmCode = code;
-    renderAll();
-    payConfirmTimer = setTimeout(() => {
-      clearPayConfirm();
-      renderAll();
-    }, 3000);
+// Temporary Copy All Existing Codes Button
+document.getElementById('btn-copy-all-existing').addEventListener('click', () => {
+  const s = loadStore();
+  if (!s.codes.length) {
+    showToast('NO CODES IN SYSTEM');
     return;
   }
-
-  clearPayConfirm();
-  const s = loadStore();
-  const idx = s.codes.findIndex(c => c.code === code && c.borrowed && !c.deleted);
-  if (idx === -1) return;
-  s.codes[idx] = {
-    ...s.codes[idx],
-    paidAt: Date.now()
-  };
-  saveStore(s);
-  renderAll();
-  showToast('MARKED PAID: ' + code);
+  const allList = s.codes.map(c => c.code).join('\n');
+  copyText(allList, `COPIED ALL ${s.codes.length} CODES`);
 });
 
 // Retrieve PIN Popup logic
@@ -1220,7 +1167,7 @@ document.getElementById('btn-add').addEventListener('click', () => {
     const v = sanitizeCode(p);
     if (!v || s.codes.some(c => c.code === v)) { skipped++; continue; }
     s.codes.push({ code: v, claimed: false, borrowed: false, deleted: false,
-      addedAt: Date.now(), claimedAt: null, borrowedAt: null, paidAt: null, deletedAt: null });
+      addedAt: Date.now(), claimedAt: null, borrowedAt: null, deletedAt: null });
     added++;
   }
   saveStore(s); inp.value = ''; renderAll();
@@ -1243,7 +1190,7 @@ document.getElementById('code-list').addEventListener('click', e => {
     s.codes[idx] = { ...s.codes[idx], deleted: true, claimed: false, borrowed: false, deletedAt: now };
     showToast('MOVED TO DELETED');
   } else if (action === 'borrow') {
-    s.codes[idx] = { ...s.codes[idx], borrowed: true, claimed: false, deleted: false, borrowedAt: now, paidAt: null };
+    s.codes[idx] = { ...s.codes[idx], borrowed: true, claimed: false, deleted: false, borrowedAt: now };
     showToast('MOVED TO BORROWED');
   } else if (action === 'buy') {
     s.codes[idx] = { ...s.codes[idx], claimed: true, borrowed: false, deleted: false, claimedAt: now };
@@ -1265,8 +1212,8 @@ const pBorrowed = document.getElementById('borrowed-panel');
 const pDeleted  = document.getElementById('deleted-panel');
 const allPanels = [pClaimed, pBorrowed, pDeleted];
 
-function openPanel(p)  { clearPayConfirm(); allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
-function closePanels() { clearPayConfirm(); closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
+function openPanel(p)  { allPanels.forEach(x => { x.hidden = x !== p; }); renderAll(); }
+function closePanels() { closeRetrievePin(); allPanels.forEach(x => { x.hidden = true; }); renderAll(); }
 
 document.getElementById('btn-open-claimed').addEventListener('click', () => openPanel(pClaimed));
 document.getElementById('btn-open-borrowed').addEventListener('click', () => openPanel(pBorrowed));
